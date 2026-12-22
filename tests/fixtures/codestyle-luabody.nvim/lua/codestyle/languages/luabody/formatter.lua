@@ -1,20 +1,26 @@
 -- The `luabody` formatter: the Blocks of the fake `lua`, but each statement of
 -- a body has the `normal` Indent and the body has none. The first statement
--- starts where its body starts, so the body's column contains its Indent.
+-- starts where its body starts, so the body's column contains its Indent. The
+-- values of a table's fields, also tables, share one backward-shift Alignment.
 
+local alignment = require('codestyle.alignment')
 local indent = require('codestyle.indent')
 local lua = require('codestyle.languages.lua.formatter')
 
 ---@param block codestyle.Block
 ---@return codestyle.Block
-local function indent_statements(block)
+local function restyle(block)
+  local values = block.type == 'table_constructor' and alignment.new({ backward_shift = true }) or nil
   for _, child in ipairs(block.children) do
     if child.type == 'block' then
       child.indent = indent.none()
     elseif block.type == 'block' then
       child.indent = indent.normal()
     end
-    indent_statements(child)
+    if child.type == 'field' and #child.children == 3 then
+      child.children[3].alignment = values
+    end
+    restyle(child)
   end
   return block
 end
@@ -22,7 +28,7 @@ end
 ---@type codestyle.Formatter
 return {
   build = function(ctx)
-    return indent_statements(lua.build(ctx))
+    return restyle(lua.build(ctx))
   end,
   indent_options = lua.indent_options,
   rules = {},

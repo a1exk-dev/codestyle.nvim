@@ -303,13 +303,13 @@ function M.edits(root, lines, options)
       return false
     end
 
-    --- IntelliJ's `createAlignmentIndent`: the column that a child counts from
-    --- when `parent` is aligned, the column of the first Block of the group; nil
-    --- when that Block is before `parent` on the same line.
+    --- IntelliJ's `createAlignmentIndent`: the leaf whose column a child counts
+    --- from when `parent` is aligned, the first leaf of the group; nil when that
+    --- leaf is before `parent` on the same line.
     ---@param parent codestyle.Block
     ---@param child codestyle.Block
     ---@return integer?
-    local function aligned_column(parent, child)
+    local function alignment_anchor(parent, child)
       local first = first_leaf[parent]
       local block = parent ---@type codestyle.Block?
       while block and not block.alignment do
@@ -322,11 +322,11 @@ function M.edits(root, lines, options)
       end
       local anchor = first_aligned[alignment]
       if anchor == first then
-        return places[anchor].col
+        return anchor
       end
       for between = anchor + 1, first - 1 do
         if starts[between] then
-          return places[anchor].col
+          return anchor
         end
       end
       return nil
@@ -338,7 +338,8 @@ function M.edits(root, lines, options)
     --- earlier line. A Block in the middle of a line adds its Indent only when
     --- a sibling before it already used it.
     ---@param index integer
-    ---@return integer
+    ---@return integer column
+    ---@return integer? source the leaf whose column the line counts from
     local function line_column(index)
       local column = 0
       local block = leaves[index].block
@@ -350,15 +351,34 @@ function M.edits(root, lines, options)
         end
         local above = parent_of[parent]
         if first_leaf[parent] ~= index and not (parent_starts and above and indented_first[parent]) then
-          local from = block_starts and aligned_column(parent, block)
-            or parent_starts and places[first_leaf[parent]].col
-          if from then
-            return column + from
+          local source = block_starts and alignment_anchor(parent, block) or parent_starts and first_leaf[parent]
+          if source then
+            return column + places[source].col, source
           end
         end
         block, parent = parent, above
       end
       return column
+    end
+
+    -- The leaf whose column the line of each leaf counts from.
+    local sources = {} ---@type table<integer, integer>
+    local line_source ---@type integer?
+
+    --- Whether the column of a leaf counts from a member of the group. Such a
+    --- leaf must not shift the group, because each shift would move it again.
+    ---@param index integer
+    ---@param alignment codestyle.Alignment
+    ---@return boolean
+    local function counts_from(index, alignment)
+      local source = sources[index]
+      while source do
+        if leaves[source].alignment == alignment then
+          return true
+        end
+        source = sources[source]
+      end
+      return false
     end
 
     for index, leaf in ipairs(leaves) do
@@ -370,11 +390,12 @@ function M.edits(root, lines, options)
       if starts_line then
         line = line + line_feeds
         line_first = index
+        line_source = nil
         fixed = leaf.fixed_indent
         if fixed then
           col = width(lines[start_row + 1]:sub(1, start_col), options.indent(leaf.block).tab_size)
         else
-          col = line_column(index)
+          col, line_source = line_column(index)
         end
       else
         local spaces
@@ -383,10 +404,14 @@ function M.edits(root, lines, options)
         col = col + spaces
       end
 
+      sources[index] = line_source
+
       local alignment = leaf.alignment
       if alignment and aligned_line[alignment] ~= line then
         aligned_line[alignment] = line
-        widest[alignment] = math.max(widest[alignment] or 0, col)
+        if not counts_from(index, alignment) then
+          widest[alignment] = math.max(widest[alignment] or 0, col)
+        end
         local target = anchors[alignment] or first_col[alignment]
         if not target then
           first_col[alignment] = col
@@ -411,6 +436,7 @@ function M.edits(root, lines, options)
       else
         line = line + end_row - start_row
         line_first = index
+        line_source = nil
         col = width(lines[end_row + 1]:sub(1, end_col), options.indent(leaf.block).tab_size)
       end
 

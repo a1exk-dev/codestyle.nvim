@@ -522,6 +522,20 @@ for _, row in ipairs({
   end
 end
 
+T['Alignment']['a member behind an aligned container does not shift the column that it counts from'] = function()
+  -- The values of `a` and `b` share a backward-shift Alignment. The line of
+  -- `b` counts from the value of `a`, so a shift to `b` would never end.
+  local lines = { 't={', 'a={', '1,', '}, b=2', '}' }
+  local expected = { 't={', '    a={', '          1,', '      }, b=2', '}' }
+  local buf = child:open_buffer({ filetype = 'luabody', lines = lines })
+
+  child:format({ buf = buf })
+  expect.equality(child:lines(buf), expected)
+
+  child:format({ buf = buf })
+  expect.equality(child:lines(buf), expected)
+end
+
 T["the user's layout is kept where no Option asks for a change"] = function()
   local lines = {
     '-- a comment',
