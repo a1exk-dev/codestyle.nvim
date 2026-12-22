@@ -2,8 +2,20 @@
 -- Language Plugin repo calls from `test/run.lua` over its hand-written cases.
 -- It is public and versioned with `api`. An unexpected failure fails the run,
 -- and so does an unexpected pass, so the list of expected failures only
--- shrinks. It ignores the flag of a Flagged Option. Every case runs twice
--- (ADR-0016).
+-- shrinks. It ignores the flag of a Flagged Option.
+--
+-- Each folder of `cases_dir` is one case, with the id `case/<name>`:
+--
+--   A format case formats `input.*` with the stored values of `codestyle.json`,
+--   over the lines of `range` when it has one, and must give `output.*`. It
+--   runs twice (ADR-0016).
+--
+--   An import case has a hand-written `scheme.xml`, a `<code_scheme>` (ADR-0010).
+--   Its import, the Menu's, must give exactly the stored values of
+--   `codestyle.json` for the tested language. It also fails on each unknown
+--   field, invalid value and part that cannot be converted that the import
+--   reports, in any language. A field of `left_out` is correct. An `input.*` in
+--   the same folder is not read.
 --
 --   require('codestyle.testing').main({
 --     language = 'php',
@@ -99,7 +111,18 @@ function M.run(opts)
     report.error = problem
     return report
   end
-  local deps = { registry = registry, format_run = core.format_run, language = opts.language, parser = parser }
+  local deps = {
+    registry = registry,
+    format_run = core.format_run,
+    language = opts.language,
+    parser = parser,
+    draft = core.draft,
+    -- The Menu's import, but without its notices: the outcome of a case tells what the import found.
+    scheme_xml = require('codestyle.scheme_xml').new({
+      importer = require('codestyle.scheme_xml.importer').new({ registry = registry }),
+      notices = require('codestyle.notices').new({ notify = function() end }),
+    }),
+  }
 
   local listed = opts.expected_failures or {}
   local seen = {} ---@type table<string, true>
@@ -107,7 +130,8 @@ function M.run(opts)
   for _, case in ipairs(opts.cases_dir and cases.read(opts.cases_dir) or {}) do
     local id = 'case/' .. case.name
     seen[id] = true
-    local outcome = checks.check(case, deps)
+    local outcome = case.scheme_xml and checks.import(case --[[@as codestyle.testing.ImportCase]], deps)
+      or checks.format(case --[[@as codestyle.testing.FormatCase]], deps)
     ---@type codestyle.testing.Result
     local result = { id = id, verdict = outcome.status, message = outcome.message }
     local reason = listed[id] ---@type string?

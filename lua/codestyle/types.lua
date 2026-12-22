@@ -71,7 +71,8 @@
 --- Field addresses: `common:NAME` and `indent:NAME` (the language's `<codeStyleSettings>` and its
 --- `<indentOptions>`), `custom:NAME` (its own element), `tag:<Element>:NAME` (another element),
 --- `lang:<Language>:common:NAME` and `lang:<Language>:indent:NAME` (another language's block),
---- `root:NAME` and `other_indent:NAME`.
+--- `root:NAME` and `other_indent:NAME`. An import case of `codestyle.testing` checks the module: a folder
+--- `test/cases/<name>/` with a hand-written `scheme.xml` and the `codestyle.json` that its import must give.
 ---@class codestyle.Scheme
 ---@field language string the `language=` attribute of its `<codeStyleSettings>`, such as `PHP`
 ---@field element? string its own custom element, such as `PHPCodeStyleSettings`
