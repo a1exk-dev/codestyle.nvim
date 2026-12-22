@@ -1,6 +1,7 @@
 -- The Engine's layout of one language (ADR-0002, ADR-0007): Spacing through
 -- `SpacingBuilder`, Indent, continuation indent, Wrap and Alignment, on the
--- fake `lua` plugin, through real buffers.
+-- fake `lua` plugin, and a Spacing that joins line breaks on the fake `joins`
+-- plugin, through real buffers.
 
 local H = dofile('tests/helpers.lua')
 local expect = MiniTest.expect
@@ -10,7 +11,14 @@ local child = H.new_child()
 local T = MiniTest.new_set({
   hooks = {
     pre_case = function()
-      child:setup({ plugins = { 'codestyle-lua.nvim', 'codestyle-luanext.nvim', 'codestyle-markdown.nvim' } })
+      child:setup({
+        plugins = {
+          'codestyle-lua.nvim',
+          'codestyle-joins.nvim',
+          'codestyle-luanext.nvim',
+          'codestyle-markdown.nvim',
+        },
+      })
     end,
     post_case = function()
       child:teardown()
@@ -48,6 +56,69 @@ T['Spacing']['blank lines are kept up to their Option'] = function()
 
   expect.equality(format({}, lines), { 'x=1', '', '', 'y=2', '', 'z=3' })
   expect.equality(format({ blank_lines = { keep_in_code = 0 } }, lines), { 'x=1', 'y=2', 'z=3' })
+end
+
+for _, row in ipairs({
+  {
+    name = 'keeps its blank lines',
+    gap = { keep_blank_lines = 2 },
+    lines = { 't={1,', '', '2}' },
+    expected = { 't={1,', '', '2}' },
+  },
+  {
+    name = 'keeps no more blank lines than keep_blank_lines',
+    gap = { keep_blank_lines = 1 },
+    lines = { 't={1,', '', '', '', '2}' },
+    expected = { 't={1,', '', '2}' },
+  },
+  {
+    name = 'gets min_line_feeds when that is more than its blank lines',
+    gap = { keep_blank_lines = 1, min_line_feeds = 3 },
+    lines = { 't={1,', '', '2}' },
+    expected = { 't={1,', '', '', '2}' },
+  },
+  {
+    name = 'joins one line break',
+    gap = { keep_blank_lines = 1 },
+    lines = { 't={1,', '2}' },
+    expected = { 't={1, 2}' },
+  },
+  {
+    name = 'gets min_line_feeds for one line break',
+    gap = { keep_blank_lines = 2, min_line_feeds = 2 },
+    lines = { 't={1,', '2}' },
+    expected = { 't={1,', '', '2}' },
+  },
+  {
+    name = 'joins blank lines when keep_blank_lines is 0',
+    gap = { keep_blank_lines = 0 },
+    lines = { 't={1,', '', '', '2}' },
+    expected = { 't={1, 2}' },
+  },
+  {
+    name = 'joins blank lines down to min_line_feeds when keep_blank_lines is 0',
+    gap = { keep_blank_lines = 0, min_line_feeds = 1 },
+    lines = { 't={1,', '', '', '2}' },
+    expected = { 't={1,', '2}' },
+  },
+  {
+    name = 'joins blank lines when keep_blank_lines is nil',
+    gap = { min_line_feeds = 0 },
+    lines = { 't={1,', '', '', '2}' },
+    expected = { 't={1, 2}' },
+  },
+}) do
+  T['Spacing']['a Gap with keep_line_breaks = false ' .. row.name] = function()
+    child:write_global({ version = 1, languages = { joins = { gap = row.gap } } })
+    local buf = child:open_buffer({ filetype = 'joins', lines = row.lines })
+
+    child:format({ buf = buf })
+    expect.equality(child:lines(buf), row.expected)
+
+    child:format({ buf = buf })
+    expect.equality(child:lines(buf), row.expected)
+    expect.equality(child:notices(), {})
+  end
 end
 
 T['Indent'] = MiniTest.new_set()
