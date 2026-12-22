@@ -1,5 +1,6 @@
 -- The Engine (ADR-0002): the IntelliJ Block model. It changes only the Gaps
--- between Blocks. Its interface to the rest of the Core is `layout`.
+-- between Blocks, and the leading blanks of the inner lines of a Block that
+-- its plugin marks. Its interface to the rest of the Core is `layout`.
 --
 -- Before the layout it resolves the Embed Points of the host's Block tree
 -- (ADR-0008): it merges the template layer into the host tree (ADR-0005) and
@@ -175,10 +176,11 @@ end
 --- are read-only.
 ---@param ctx codestyle.FormatContext the host's
 ---@param languages codestyle.Languages
+---@param marker_regions codestyle.Part[] where the Format Run drops the edits (ADR-0018)
 ---@return codestyle.Edit[] edits
 ---@return codestyle.Notice[] notices
 ---@return boolean keep_indents whether a language of the text keeps the indents on empty lines
-function M.layout(ctx, languages)
+function M.layout(ctx, languages, marker_regions)
   local notices = {} ---@type codestyle.Notice[]
   local parts = {}
   broken_parts(ctx.root, parts)
@@ -478,6 +480,7 @@ function M.layout(ctx, languages)
       return info(block).margin
     end,
     read_only = read_only.new(parts),
+    marker_regions = read_only.new(marker_regions),
   }),
     notices,
     keep_indents

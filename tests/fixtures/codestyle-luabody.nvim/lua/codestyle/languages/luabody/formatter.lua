@@ -2,7 +2,8 @@
 -- a body has the `normal` Indent and the body has none. The first statement
 -- starts where its body starts, so the body's column contains its Indent. The
 -- values of a table's fields, also tables, share one backward-shift Alignment,
--- and so do all comments of the file.
+-- and so do all comments of the file. The inner lines of a comment
+-- move with it.
 
 local alignment = require('codestyle.alignment')
 local indent = require('codestyle.indent')
@@ -22,6 +23,7 @@ local function restyle(block, comments)
     if child.type == 'field' and #child.children >= 3 then
       child.children[#child.children].alignment = values
     end
+    child.move_inner_lines = child.type == 'comment'
     if child.type == 'comment' then
       child.alignment = comments
     end

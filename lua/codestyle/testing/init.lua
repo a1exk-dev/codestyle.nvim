@@ -8,7 +8,9 @@
 --
 --   A format case formats `input.*` with the stored values of `codestyle.json`,
 --   over the lines of `range` when it has one, and must give `output.*`. It
---   runs twice (ADR-0016).
+--   runs twice (ADR-0016). `ctx.filetype` is the filetype that
+--   `vim.filetype.match` finds for the name of `input.*`, and `spec.parsers`
+--   gives the parsers of that filetype, else of `default`.
 --
 --   An import case has a hand-written `scheme.xml`, a `<code_scheme>` (ADR-0010),
 --   and a `codestyle.json`. The check imports `scheme.xml` as the Menu does. The
@@ -83,21 +85,18 @@ end
 
 ---@param registry codestyle.Registry
 ---@param language string
----@return string[]? installed
----@return string? problem
-local function parsers_of(registry, language)
+---@return string? problem why the run cannot start
+local function start_problem(registry, language)
   local status = registry.status(language)
   if not status then
-    return nil, ('no installed Language Plugin has the language id "%s"'):format(language)
+    return ('no installed Language Plugin has the language id "%s"'):format(language)
   elseif status.kind == 'refused' or status.kind == 'formatting_off' then
-    return nil, ('the Language Plugin of "%s" is not used: %s'):format(language, status.reason)
+    return ('the Language Plugin of "%s" is not used: %s'):format(language, status.reason)
   end
   local names = (registry.get(language) --[[@as codestyle.Spec]]).parsers.default or {}
-  local installed = require('codestyle.parsers').installed(names)
-  if #installed > 0 then
-    return installed
+  if #require('codestyle.parsers').installed(names) == 0 then
+    return ('no parser of "%s" is installed: %s'):format(language, table.concat(names, ', '))
   end
-  return nil, ('no parser of "%s" is installed: %s'):format(language, table.concat(names, ', '))
 end
 
 --- Runs the checks and returns the report. It changes no file.
@@ -116,8 +115,8 @@ function M.run(opts)
   ---@type codestyle.testing.Report
   local report = { language = opts.language, ok = false, results = {}, counts = count({}), notices = messages }
 
-  local parsers, problem = parsers_of(registry, opts.language)
-  if not parsers then
+  local problem = start_problem(registry, opts.language)
+  if problem then
     report.error = problem
     return report
   end
@@ -125,7 +124,6 @@ function M.run(opts)
     registry = registry,
     format_run = core.format_run,
     language = opts.language,
-    parsers = parsers,
     draft = core.draft,
     -- The Menu's import, but without its notices: the outcome of a case tells what the import found.
     scheme_xml = require('codestyle.scheme_xml').new({
