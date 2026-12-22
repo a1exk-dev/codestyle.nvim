@@ -160,7 +160,7 @@ T['import cases'] = MiniTest.new_set()
 
 --- Runs one import case, `case/scheme_import`, next to what `opts` of `run` gives.
 ---@param xml string[] the lines inside `<code_scheme>`
----@param codestyle table the stored values that the import must give
+---@param codestyle? table the stored values that the import must give; nil writes no `codestyle.json`
 ---@param opts? table
 ---@return table report
 local function run_import(xml, codestyle, opts)
@@ -169,7 +169,9 @@ local function run_import(xml, codestyle, opts)
     dir .. '/scheme_import/scheme.xml',
     '<code_scheme name="Project">\n' .. table.concat(xml, '\n') .. '\n</code_scheme>\n'
   )
-  child:write_file(dir .. '/scheme_import/codestyle.json', codestyle)
+  if codestyle then
+    child:write_file(dir .. '/scheme_import/codestyle.json', codestyle)
+  end
   return run(vim.tbl_extend('force', { cases_dir = dir }, opts or {}))
 end
 
@@ -229,7 +231,7 @@ for _, row in ipairs({
     },
     problems = {
       'indent.size: expected 3, got 2',
-      'names.globals: expected { "vim" }, got { "vim", "jit" }',
+      'names.globals: expected [ "vim" ], got [ "vim", "jit" ]',
       'wrap.call_arguments: expected "chop_down", got no value',
     },
   },
@@ -242,6 +244,30 @@ for _, row in ipairs({
     },
     codestyle = {},
     problems = { 'spaces.around_assignment: expected no value, got true' },
+  },
+  {
+    name = 'objects and lists that differ show as JSON with sorted keys',
+    xml = {
+      '<codeStyleSettings language="Lua"><arrangement>',
+      '  <groups/>',
+      '  <rules>',
+      '    <rule><match><AND><METHOD>true</METHOD><PRIVATE>false</PRIVATE></AND></match><order>BY_NAME</order></rule>',
+      '    <rule><match/></rule>',
+      '  </rules>',
+      '</arrangement></codeStyleSettings>',
+    },
+    codestyle = {},
+    problems = {
+      'arrangement.keep_together: expected no value, got []',
+      'arrangement.slots: expected no value, got '
+        .. '[ [ { "is": [ "method" ], "is_not": [ "private" ], "order": "by_name" } ], [ {} ] ]',
+    },
+  },
+  {
+    name = 'an empty object that differs shows as {}',
+    xml = { '<codeStyleSettings language="Lua"><arrangement/></codeStyleSettings>' },
+    codestyle = {},
+    problems = { 'arrangement: expected no value, got {}' },
   },
   {
     name = 'a field that no Option reads fails',
@@ -266,7 +292,7 @@ for _, row in ipairs({
     problems = { 'lua: invalid value of indent:INDENT_SIZE for indent.size: expected an integer, got wide' },
   },
   {
-    name = 'a part that cannot be converted fails',
+    name = 'a part that the import cannot convert fails',
     xml = {
       '<codeStyleSettings language="Lua">',
       '  <arrangement><groups><group><type>NO_SUCH_KIND</type></group></groups></arrangement>',
@@ -297,6 +323,14 @@ T['import cases']['a language with no scheme module fails'] = function()
       verdict = 'fail',
       message = 'the Language Plugin has no `scheme` module, so it imports nothing',
     },
+  })
+end
+
+T['import cases']['a case with no codestyle.json fails'] = function()
+  local report = run_import({}, nil)
+
+  expect.equality(report.results, {
+    { id = 'case/scheme_import', verdict = 'fail', message = 'the case has no codestyle.json' },
   })
 end
 

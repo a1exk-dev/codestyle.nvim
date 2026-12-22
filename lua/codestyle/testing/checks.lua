@@ -3,6 +3,7 @@
 -- case imports into a Draft, as the Menu does (ADR-0010).
 
 local code_style = require('codestyle.code_style')
+local json = require('codestyle.json')
 local migrations = require('codestyle.migrations')
 local tree = require('codestyle.tree')
 
@@ -37,13 +38,13 @@ local function diff(from, to)
   return text_diff(from, to, { ctxlen = 0 }) --[[@as string]]
 end
 
---- The language's stored values in the `codestyle.json` of a case, migrated as in a Code Style file.
----@param case codestyle.testing.HandCase
+--- The language's stored values in the text of a `codestyle.json`, migrated as in a Code Style file.
+---@param text string
 ---@param deps { registry: codestyle.Registry, language: string }
 ---@return table? stored
 ---@return string? problem
-local function stored_values(case, deps)
-  local ok, stored = pcall(vim.json.decode, case.codestyle)
+local function stored_values(text, deps)
+  local ok, stored = pcall(vim.json.decode, text)
   if not ok or type(stored) ~= 'table' or vim.islist(stored) and next(stored) ~= nil then
     return nil, 'codestyle.json is not a JSON object: ' .. tostring(stored)
   end
@@ -60,7 +61,7 @@ function M.format(case, deps)
   if not case.output then
     return fail('the case has no output file')
   end
-  local stored, problem = stored_values(case, deps)
+  local stored, problem = stored_values(case.codestyle, deps)
   if not stored then
     return fail(problem --[[@as string]])
   end
@@ -126,10 +127,15 @@ local function by_key(stored)
   return values
 end
 
+--- A stored value on one line, as `codestyle.json` has it.
 ---@param value any
 ---@return string
 local function show(value)
-  return value == nil and 'no value' or vim.inspect(value, { newline = ' ', indent = '' })
+  if value == nil then
+    return 'no value'
+  end
+  -- JSON escapes the newlines inside strings, so each raw newline is layout.
+  return (vim.trim(json.encode(value)):gsub('\n *', ' '))
 end
 
 --- One line for each key whose value differs, by key.
@@ -149,7 +155,7 @@ local function value_differences(expected, actual)
   return lines
 end
 
---- One line for each unknown field, invalid value and part that the import could not convert.
+--- One line for each unknown field, invalid value and part that the import cannot convert.
 ---@param languages codestyle.LanguageImport[]
 ---@return string[]
 local function import_problems(languages)
@@ -178,14 +184,17 @@ function M.import(case, deps)
   if not deps.registry.get(deps.language).scheme then
     return fail('the Language Plugin has no `scheme` module, so it imports nothing')
   end
-  local expected, problem = stored_values(case, deps)
+  if not case.codestyle then
+    return fail('the case has no codestyle.json')
+  end
+  local expected, problem = stored_values(case.codestyle, deps)
   if not expected then
     return fail(problem --[[@as string]])
   end
   -- The case folder has no `.codestyle.json`, so its Draft starts empty: the
   -- user's own Code Style does not reach the case.
   local draft = assert(deps.draft('project', case.dir))
-  local report, failure = deps.scheme_xml.import(draft, { path = case.scheme_xml })
+  local report, failure = deps.scheme_xml.import(draft, { path = case.scheme_path })
   if not report then
     return fail('the import failed: ' .. failure)
   end

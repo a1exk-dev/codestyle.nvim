@@ -9,11 +9,12 @@ local M = {}
 ---@class codestyle.testing.HandCase
 ---@field name string
 ---@field dir string
----@field codestyle string the text of `codestyle.json`, or `{}` without one
----@field scheme_xml? string the path of `scheme.xml`; nil for a format case
+---@field codestyle? string the text of `codestyle.json`; nil without one
+---@field scheme_path? string the path of `scheme.xml`; nil for a format case
 
 --- A case that formats `input.*` with the values of `codestyle.json`.
 ---@class codestyle.testing.FormatCase: codestyle.testing.HandCase
+---@field codestyle string the text of `codestyle.json`, or `{}` without one
 ---@field input string
 ---@field input_path string
 ---@field output? string nil when the folder has no `output.*`
@@ -21,7 +22,7 @@ local M = {}
 
 --- A case that imports `scheme.xml`, which must give the values of `codestyle.json`.
 ---@class codestyle.testing.ImportCase: codestyle.testing.HandCase
----@field scheme_xml string
+---@field scheme_path string
 
 ---@param path string
 ---@return string?
@@ -50,7 +51,7 @@ local function hand_case(dir)
   return {
     name = vim.fs.basename(dir),
     dir = dir,
-    codestyle = read(vim.fs.joinpath(dir, 'codestyle.json')) or '{}',
+    codestyle = read(vim.fs.joinpath(dir, 'codestyle.json')),
   }
 end
 
@@ -62,7 +63,7 @@ function M.read(cases_dir)
   local imports = {} ---@type table<string, true> the folders of the import cases
   for _, path in ipairs(glob(cases_dir, '*/scheme.xml')) do
     local case = hand_case(vim.fs.dirname(path))
-    case.scheme_xml = path
+    case.scheme_path = path
     imports[case.dir] = true
     table.insert(cases, case)
   end
@@ -71,6 +72,7 @@ function M.read(cases_dir)
     if not imports[dir] then
       local case = hand_case(dir) --[[@as codestyle.testing.FormatCase]]
       local output = glob(dir, 'output.*')[1]
+      case.codestyle = case.codestyle or '{}'
       case.input = read(input) or ''
       case.input_path = input
       case.output = output and read(output)

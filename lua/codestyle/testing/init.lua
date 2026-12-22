@@ -10,12 +10,23 @@
 --   over the lines of `range` when it has one, and must give `output.*`. It
 --   runs twice (ADR-0016).
 --
---   An import case has a hand-written `scheme.xml`, a `<code_scheme>` (ADR-0010).
---   Its import, the Menu's, must give exactly the stored values of
---   `codestyle.json` for the tested language. It also fails on each unknown
---   field, invalid value and part that cannot be converted that the import
---   reports, in any language. A field of `left_out` is correct. An `input.*` in
---   the same folder is not read.
+--   An import case has a hand-written `scheme.xml`, a `<code_scheme>` (ADR-0010),
+--   and a `codestyle.json`. The check imports `scheme.xml` as the Menu does. The
+--   import must give exactly the stored values of `codestyle.json` for the
+--   tested language. The case also fails when the import reports an unknown
+--   field, an invalid value, or a part that it cannot convert, in any language.
+--   A field of `left_out` is correct. The check does not read an `input.*` in
+--   the same folder.
+--
+--   An import case has two limits:
+--
+--   - The check compares all values that the import gives. Thus `codestyle.json`
+--     must also list each value that is equal to its default. A save in the Menu
+--     leaves out these values.
+--   - The import skips each element and language block that no installed plugin
+--     reads, and the case does not fail. Thus a wrong `element` or `language` in
+--     the `scheme` module shows only as a missing value. Expect at least one
+--     value from the element and one from the language block.
 --
 --   require('codestyle.testing').main({
 --     language = 'php',
@@ -130,7 +141,7 @@ function M.run(opts)
   for _, case in ipairs(opts.cases_dir and cases.read(opts.cases_dir) or {}) do
     local id = 'case/' .. case.name
     seen[id] = true
-    local outcome = case.scheme_xml and checks.import(case --[[@as codestyle.testing.ImportCase]], deps)
+    local outcome = case.scheme_path and checks.import(case --[[@as codestyle.testing.ImportCase]], deps)
       or checks.format(case --[[@as codestyle.testing.FormatCase]], deps)
     ---@type codestyle.testing.Result
     local result = { id = id, verdict = outcome.status, message = outcome.message }
