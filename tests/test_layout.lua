@@ -1,6 +1,6 @@
 -- The Engine's layout of one language (ADR-0002, ADR-0007): Spacing through
 -- `SpacingBuilder`, Indent, continuation indent, Wrap and Alignment, on the
--- fake `lua` plugin, a Spacing that joins line breaks on the fake `joins`
+-- fake `lua` and `luabody` plugins, a Spacing that joins line breaks on the fake `joins`
 -- plugin, and the line breaks that depend on a container on the fake `tables`
 -- plugin, through real buffers.
 
@@ -15,6 +15,7 @@ local T = MiniTest.new_set({
       child:setup({
         plugins = {
           'codestyle-lua.nvim',
+          'codestyle-luabody.nvim',
           'codestyle-joins.nvim',
           'codestyle-tables.nvim',
           'codestyle-luanext.nvim',
@@ -158,6 +159,93 @@ T['Indent']['continuation lines get the continuation indent'] = function()
     'f(a,',
     '      b)',
   })
+end
+
+-- The indent of a line in a container counts from the nearest parent Block that
+-- starts its own line, as IntelliJ's `getChildOffset` does. Each second format
+-- changes nothing.
+
+T['Indent']['of a container'] = MiniTest.new_set()
+
+for _, row in ipairs({
+  {
+    name = 'that opens after a sibling on the same line counts from the parent that starts the line',
+    lua = {},
+    lines = { 'f(', '{', 'a=1, b={', '1,', '2', '}', '})' },
+    expected = {
+      'f(',
+      '        {',
+      '            a=1, b={',
+      '            1,',
+      '            2',
+      '        }',
+      '        })',
+    },
+  },
+  {
+    name = 'inside another such container counts from the same parent',
+    lua = {},
+    lines = { 'f(', '{', 'a=1, b={ c=2, d={', '1,', '}', '}', '})' },
+    expected = {
+      'f(',
+      '        {',
+      '            a=1, b={ c=2, d={',
+      '            1,',
+      '        }',
+      '        }',
+      '        })',
+    },
+  },
+  {
+    name = 'that starts its own line counts from that line',
+    lua = {},
+    lines = { 'f(', '{', 'a=1,', '})' },
+    expected = { 'f(', '        {', '            a=1,', '        })' },
+  },
+  {
+    name = 'that opens after a sibling on an indented line counts the indent of that line too',
+    lua = {},
+    lines = { 'f(a,', 'b, {', 'x=1,', '})' },
+    expected = { 'f(a,', '        b, {', '            x=1,', '        })' },
+  },
+  {
+    name = 'that is an aligned Block counts from the column of the Block',
+    lua = { align = { call_arguments = true } },
+    lines = { 'foo({', 'x=1,', '})' },
+    expected = { 'foo({', '        x=1,', '    })' },
+  },
+  {
+    name = 'behind an aligned Block on the same line counts from the start of the line',
+    lua = { align = { call_arguments = true } },
+    lines = { 'foo(aa, {', 'x=1,', '})' },
+    expected = { 'foo(aa, {', '    x=1,', '})' },
+  },
+  {
+    name = 'behind an aligned Block on a later line counts from the column of the alignment',
+    lua = { align = { call_arguments = true }, indent = { continuation = 2 } },
+    lines = { 'foo(aa,', 'b, {', 'x=1,', '})' },
+    expected = { 'foo(aa,', '    b, {', '        x=1,', '    })' },
+  },
+}) do
+  T['Indent']['of a container'][row.name] = function()
+    local once = format(row.lua, row.lines)
+
+    expect.equality(once, row.expected)
+    expect.equality(format(row.lua, once), once)
+  end
+end
+
+T['Indent']['a Block does not count the Indent of its first child for the next ones'] = function()
+  local lines = { 'if a then', 'if b then', 'f()', 'g()', 'end', 'h()', 'end' }
+  local expected = { 'if a then', '    if b then', '        f()', '        g()', '    end', '    h()', 'end' }
+  local buf = child:open_buffer({ filetype = 'luabody', lines = lines })
+
+  child:format({ buf = buf })
+  expect.equality(child:lines(buf), expected)
+
+  child:format({ buf = buf })
+  expect.equality(child:lines(buf), expected)
+  expect.equality(child:notices(), {})
 end
 
 T['Wrap'] = MiniTest.new_set()
@@ -432,6 +520,20 @@ for _, row in ipairs({
   T['blank lines'][row.name] = function()
     expect_stable(row)
   end
+end
+
+T['Alignment']['a member behind an aligned container does not shift the column that it counts from'] = function()
+  -- The values of `a` and `b` share a backward-shift Alignment. The line of
+  -- `b` counts from the value of `a`, so a shift to `b` would never end.
+  local lines = { 't={', 'a={', '1,', '}, b=2', '}' }
+  local expected = { 't={', '    a={', '          1,', '      }, b=2', '}' }
+  local buf = child:open_buffer({ filetype = 'luabody', lines = lines })
+
+  child:format({ buf = buf })
+  expect.equality(child:lines(buf), expected)
+
+  child:format({ buf = buf })
+  expect.equality(child:lines(buf), expected)
 end
 
 T["the user's layout is kept where no Option asks for a change"] = function()
