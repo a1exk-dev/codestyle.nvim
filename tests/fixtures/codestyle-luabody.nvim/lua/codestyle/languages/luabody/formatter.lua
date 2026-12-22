@@ -28,7 +28,7 @@ end
 ---@type codestyle.Formatter
 return {
   build = function(ctx)
-    return restyle(lua.build(ctx))
+    return restyle(assert(lua.build(ctx), 'the fake `lua` builds a whole file'))
   end,
   indent_options = lua.indent_options,
   rules = {},
