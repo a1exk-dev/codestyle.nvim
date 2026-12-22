@@ -42,6 +42,7 @@ end
 ---@param id string
 ---@return table
 local function result(report, id)
+  ---@param each table
   return vim.iter(report.results):find(function(each)
     return each.id == id
   end) or error('no result ' .. id .. ' in ' .. vim.inspect(report.results))
