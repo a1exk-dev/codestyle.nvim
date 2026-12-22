@@ -48,6 +48,13 @@ T['an unclaimed buffer is not listed'] = function()
   has_not('notes.txt', health())
 end
 
+T['a claimed buffer is reported with every installed parser of its list'] = function()
+  child.lua('vim.opt.runtimepath:append(...)', { vim.fn.getcwd() .. '/tests/fixtures/codestyle-twoparsers.nvim' })
+  child:open_buffer({ filetype = 'twoparsers', lines = { 'x=1' }, name = 'ready.two' })
+
+  has('formats it with the parser "lua", else "c"', health())
+end
+
 T['lists a missing parser'] = function()
   child:open_buffer({ filetype = 'noparser', lines = { 'x=1' }, name = 'a.noparser' })
 

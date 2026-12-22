@@ -126,6 +126,7 @@ end
 ---@class (private) codestyle.BlockInfo
 ---@field dialect codestyle.Dialect the language that built the Block
 ---@field indent codestyle.IndentOptions resolved for the Block (ADR-0008)
+---@field keep_indents boolean "Keep indents on empty lines" of the language that gives `indent`
 ---@field margin integer
 
 --- The range without the whitespace at its ends, or nil when it holds none.
@@ -176,6 +177,7 @@ end
 ---@param languages codestyle.Languages
 ---@return codestyle.Edit[] edits
 ---@return codestyle.Notice[] notices
+---@return boolean keep_indents whether a language of the text keeps the indents on empty lines
 function M.layout(ctx, languages)
   local notices = {} ---@type codestyle.Notice[]
   local parts = {}
@@ -216,11 +218,18 @@ function M.layout(ctx, languages)
     and host.formatter.override_indent_options(host.values) == true
   local info_of = {} ---@type table<codestyle.Block, codestyle.BlockInfo>
   ---@type codestyle.BlockInfo
-  local file_info = { dialect = file, indent = file.indent, margin = file.margin }
+  local file_info = {
+    dialect = file,
+    indent = file.indent,
+    keep_indents = host.keep_indents_on_empty_lines,
+    margin = file.margin,
+  }
+  local keep_indents = file_info.keep_indents
 
   ---@param root codestyle.Block
   ---@param info codestyle.BlockInfo
   local function stamp(root, info)
+    keep_indents = keep_indents or info.keep_indents
     walk(root, function(block)
       info_of[block] = info_of[block] or info
     end)
@@ -233,14 +242,13 @@ function M.layout(ctx, languages)
     end
   end
 
-  --- A parse of the parts with the Embedded Language's parser, and its context.
+  --- A parse of the parts with the Embedded Language's parser that reads them, and its context.
   ---@param language codestyle.Language
   ---@param ranges integer[][]
   ---@param fragment? string
   ---@return codestyle.FormatContext
   local function embedded_context(language, ranges, fragment)
-    local parser = language.parser --[[@as string]]
-    local root = parts_of.parse(ctx.source, parser, ranges)
+    local root, parser = parts_of.parse(ctx.source, language.parsers --[[@as string[] ]], ranges)
     broken_parts(root, parts)
     return {
       language = language.id,
@@ -282,7 +290,8 @@ function M.layout(ctx, languages)
       report(no --[[@as codestyle.NoLanguage]])
       return kept(point, parent_info)
     end
-    local built = language.formatter.build(embedded_context(language, { point.range }, embed.fragment))
+    local part = embedded_context(language, { point.range }, embed.fragment)
+    local built = language.formatter.build(part)
     if not built then
       report({
         scope = 'buffer',
@@ -297,7 +306,7 @@ function M.layout(ctx, languages)
     if #built.children == 0 then
       return kept(point, parent_info)
     end
-    local own = dialect(language, language.parser --[[@as string]])
+    local own = dialect(language, part.parser)
     local children = built.children
     local first, last = children[1].range, children[#children].range
     -- The wrapper (IntelliJ's `AnotherLanguageBlockWrapper`): the host's indent,
@@ -311,6 +320,7 @@ function M.layout(ctx, languages)
     stamp(wrapper, {
       dialect = own,
       indent = override and file.indent or own.indent,
+      keep_indents = (override and host or language).keep_indents_on_empty_lines,
       margin = right_margin.of_graft(parent_info.margin, own.margin),
     })
     graft_all(wrapper)
@@ -363,13 +373,14 @@ function M.layout(ctx, languages)
     if not language then
       return as_grafts(no)
     end
-    local markup_root = language.formatter.build(embedded_context(
+    local markup = embedded_context(
       language,
       vim.tbl_map(function(hole)
         return hole.range
       end, holes),
       embed.fragment
-    ))
+    )
+    local markup_root = language.formatter.build(markup)
     if not markup_root then
       return as_grafts({
         scope = 'buffer',
@@ -382,8 +393,9 @@ function M.layout(ctx, languages)
     end
     -- The template layers use the file's indent Options, which the host chooses.
     stamp(markup_root, {
-      dialect = dialect(language, language.parser --[[@as string]]),
+      dialect = dialect(language, markup.parser),
       indent = file.indent,
+      keep_indents = file_info.keep_indents,
       margin = file.margin,
     })
 
@@ -459,12 +471,16 @@ function M.layout(ctx, languages)
     indent = function(block)
       return info(block).indent
     end,
+    keep_indents = function(block)
+      return info(block).keep_indents
+    end,
     right_margin = function(block)
       return info(block).margin
     end,
     read_only = read_only.new(parts),
   }),
-    notices
+    notices,
+    keep_indents
 end
 
 return M

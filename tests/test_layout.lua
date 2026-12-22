@@ -1,6 +1,6 @@
 -- The Engine's layout of one language (ADR-0002, ADR-0007): Spacing through
 -- `SpacingBuilder`, Indent, continuation indent, Wrap and Alignment, on the
--- fake `lua` plugin, a Spacing that joins line breaks on the fake `joins`
+-- fake `lua` and `luabody` plugins, a Spacing that joins line breaks on the fake `joins`
 -- plugin, and the line breaks that depend on a container on the fake `tables`
 -- plugin, through real buffers.
 
@@ -12,7 +12,16 @@ local child = H.new_child()
 local T = MiniTest.new_set({
   hooks = {
     pre_case = function()
-      child:setup({ plugins = { 'codestyle-lua.nvim', 'codestyle-joins.nvim', 'codestyle-tables.nvim' } })
+      child:setup({
+        plugins = {
+          'codestyle-lua.nvim',
+          'codestyle-luabody.nvim',
+          'codestyle-joins.nvim',
+          'codestyle-tables.nvim',
+          'codestyle-luanext.nvim',
+          'codestyle-markdown.nvim',
+        },
+      })
     end,
     post_case = function()
       child:teardown()
@@ -152,6 +161,93 @@ T['Indent']['continuation lines get the continuation indent'] = function()
   })
 end
 
+-- The indent of a line in a container counts from the nearest parent Block that
+-- starts its own line, as IntelliJ's `getChildOffset` does. Each second format
+-- changes nothing.
+
+T['Indent']['of a container'] = MiniTest.new_set()
+
+for _, row in ipairs({
+  {
+    name = 'that opens after a sibling on the same line counts from the parent that starts the line',
+    lua = {},
+    lines = { 'f(', '{', 'a=1, b={', '1,', '2', '}', '})' },
+    expected = {
+      'f(',
+      '        {',
+      '            a=1, b={',
+      '            1,',
+      '            2',
+      '        }',
+      '        })',
+    },
+  },
+  {
+    name = 'inside another such container counts from the same parent',
+    lua = {},
+    lines = { 'f(', '{', 'a=1, b={ c=2, d={', '1,', '}', '}', '})' },
+    expected = {
+      'f(',
+      '        {',
+      '            a=1, b={ c=2, d={',
+      '            1,',
+      '        }',
+      '        }',
+      '        })',
+    },
+  },
+  {
+    name = 'that starts its own line counts from that line',
+    lua = {},
+    lines = { 'f(', '{', 'a=1,', '})' },
+    expected = { 'f(', '        {', '            a=1,', '        })' },
+  },
+  {
+    name = 'that opens after a sibling on an indented line counts the indent of that line too',
+    lua = {},
+    lines = { 'f(a,', 'b, {', 'x=1,', '})' },
+    expected = { 'f(a,', '        b, {', '            x=1,', '        })' },
+  },
+  {
+    name = 'that is an aligned Block counts from the column of the Block',
+    lua = { align = { call_arguments = true } },
+    lines = { 'foo({', 'x=1,', '})' },
+    expected = { 'foo({', '        x=1,', '    })' },
+  },
+  {
+    name = 'behind an aligned Block on the same line counts from the start of the line',
+    lua = { align = { call_arguments = true } },
+    lines = { 'foo(aa, {', 'x=1,', '})' },
+    expected = { 'foo(aa, {', '    x=1,', '})' },
+  },
+  {
+    name = 'behind an aligned Block on a later line counts from the column of the alignment',
+    lua = { align = { call_arguments = true }, indent = { continuation = 2 } },
+    lines = { 'foo(aa,', 'b, {', 'x=1,', '})' },
+    expected = { 'foo(aa,', '    b, {', '        x=1,', '    })' },
+  },
+}) do
+  T['Indent']['of a container'][row.name] = function()
+    local once = format(row.lua, row.lines)
+
+    expect.equality(once, row.expected)
+    expect.equality(format(row.lua, once), once)
+  end
+end
+
+T['Indent']['a Block does not count the Indent of its first child for the next ones'] = function()
+  local lines = { 'if a then', 'if b then', 'f()', 'g()', 'end', 'h()', 'end' }
+  local expected = { 'if a then', '    if b then', '        f()', '        g()', '    end', '    h()', 'end' }
+  local buf = child:open_buffer({ filetype = 'luabody', lines = lines })
+
+  child:format({ buf = buf })
+  expect.equality(child:lines(buf), expected)
+
+  child:format({ buf = buf })
+  expect.equality(child:lines(buf), expected)
+  expect.equality(child:notices(), {})
+end
+
 T['Wrap'] = MiniTest.new_set()
 
 T['Wrap']['call arguments do not wrap by default'] = function()
@@ -262,6 +358,13 @@ for _, row in ipairs({
     expected = { 'x = {aaaa, bbbb, cccc}' },
   },
   {
+    name = 'the blank lines that a one-line Gap gets have the indent of the next line, with that Option on',
+    indent = { keep_on_empty_lines = true },
+    blank_lines = { after_comma = 2 },
+    lines = { 'x = {a,b}' },
+    expected = { 'x = {', '    a,', '    ', '    ', '    b', '}' },
+  },
+  {
     name = 'a container that is too long for any right margin counts',
     lines = { 'x = {' .. ('a'):rep(1000) .. ', b}' },
     expected = { 'x = {', '    ' .. ('a'):rep(1000) .. ', b', '}' },
@@ -269,7 +372,8 @@ for _, row in ipairs({
 }) do
   T['Dependent line break'][row.name] = function()
     local wrap = vim.tbl_extend('force', { hard_wrap_at = 20 }, row.wrap or {})
-    child:write_global({ version = 1, languages = { tables = { wrap = wrap, spaces = row.spaces } } })
+    local values = { wrap = wrap, spaces = row.spaces, indent = row.indent, blank_lines = row.blank_lines }
+    child:write_global({ version = 1, languages = { tables = values } })
     local buf = child:open_buffer({ filetype = 'tables', lines = row.lines })
 
     child:format({ buf = buf })
@@ -314,6 +418,122 @@ T['Indent']['a range reindents only its own lines, from the kept lines around it
   child:format({ buf = buf, range = { 3, 3 } })
 
   expect.equality(child:lines(buf), { 'if a then', '      f()', '      g()', '      h()', 'end' })
+end
+
+T['blank lines'] = MiniTest.new_set()
+
+--- Formats two times and checks that the second run changes nothing.
+---@param row { filetype: string, languages: table, lines: string[], range?: integer[], expected: string[] }
+local function expect_stable(row)
+  child:write_global({ version = 1, languages = next(row.languages) and row.languages or vim.empty_dict() })
+  local buf = child:open_buffer({ filetype = row.filetype, lines = row.lines })
+  child:format({ buf = buf, range = row.range })
+  expect.equality(child:lines(buf), row.expected)
+  child:format({ buf = buf, range = row.range })
+  expect.equality(child:lines(buf), row.expected)
+end
+
+for _, row in ipairs({
+  {
+    name = 'with the Option on, a blank line gets the indent of the next line',
+    filetype = 'lua',
+    languages = { lua = { indent = { keep_on_empty_lines = true } } },
+    lines = { 'do', 'f()', '', 'g()', '', 'end' },
+    expected = { 'do', '    f()', '    ', '    g()', '', 'end' },
+  },
+  {
+    name = 'with the Option on, stray blanks become the indent of the next line',
+    filetype = 'lua',
+    languages = { lua = { indent = { keep_on_empty_lines = true } } },
+    lines = { 'do', '    f()', ' \t   ', '    g()', '  ', 'end' },
+    expected = { 'do', '    f()', '    ', '    g()', '', 'end' },
+  },
+  {
+    name = 'with the Option off, stray blanks go away in a text that is formatted already',
+    filetype = 'lua',
+    languages = { lua = { indent = { keep_on_empty_lines = false } } },
+    lines = { ' ', 'do', '   ', '    f()', '    ', '\t', '    g()', 'end' },
+    expected = { '', 'do', '', '    f()', '', '', '    g()', 'end' },
+  },
+  {
+    name = 'with no such Option, stray blanks go away',
+    filetype = 'luanext',
+    languages = {},
+    lines = { 'f()', '    ', 'g()' },
+    expected = { 'f()', '', 'g()' },
+  },
+  {
+    name = 'each blank line of a Gap gets the indent, also when its Spacing removes some',
+    filetype = 'lua',
+    languages = { lua = { indent = { keep_on_empty_lines = true } } },
+    lines = { 'do', 'f()', '', ' ', 'g()', '', '', '', '', 'h()', 'end' },
+    expected = { 'do', '    f()', '    ', '    ', '    g()', '    ', '    ', '    h()', 'end' },
+  },
+  {
+    name = 'a Gap with no Spacing gets the indent too',
+    filetype = 'lua',
+    languages = { lua = { indent = { keep_on_empty_lines = true } } },
+    lines = { 'do', '', '', '', '', 'f()', 'end', 'g(', '', 'a)' },
+    expected = { 'do', '    ', '    ', '    ', '    ', '    f()', 'end', 'g(', '        ', '        a)' },
+  },
+  {
+    name = 'the indent is written with the tab Options',
+    filetype = 'markdown',
+    languages = { markdown = { indent = { keep_on_empty_lines = true, use_tab = true } } },
+    lines = { '- a', '', '  b' },
+    expected = { '- a', '\t', '\tb' },
+  },
+  {
+    name = 'a range changes only its own blank lines',
+    filetype = 'lua',
+    languages = { lua = { indent = { keep_on_empty_lines = true } } },
+    range = { 4, 6 },
+    lines = { 'do', '    f()', ' ', '', '    g()', ' ', '  ', '    h()', 'end' },
+    expected = { 'do', '    f()', ' ', '    ', '    g()', '    ', '  ', '    h()', 'end' },
+  },
+  {
+    name = 'a marker region keeps its blank lines',
+    filetype = 'lua',
+    languages = { lua = { indent = { keep_on_empty_lines = true } } },
+    lines = { 'do', '', '-- @formatter:off', ' ', ' f()', '', '-- @formatter:on', '', 'g()', 'end' },
+    expected = {
+      'do',
+      '    ',
+      '    -- @formatter:off',
+      ' ',
+      ' f()',
+      '',
+      '    -- @formatter:on',
+      '    ',
+      '    g()',
+      'end',
+    },
+  },
+  {
+    name = 'broken code keeps its blank lines',
+    filetype = 'lua',
+    languages = {},
+    lines = { 'x=1', ' ', 'y={a=1,', '  ', 'z=3' },
+    expected = { 'x=1', '', 'y={a=1,', '  ', 'z=3' },
+  },
+}) do
+  T['blank lines'][row.name] = function()
+    expect_stable(row)
+  end
+end
+
+T['Alignment']['a member behind an aligned container does not shift the column that it counts from'] = function()
+  -- The values of `a` and `b` share a backward-shift Alignment. The line of
+  -- `b` counts from the value of `a`, so a shift to `b` would never end.
+  local lines = { 't={', 'a={', '1,', '}, b=2', '}' }
+  local expected = { 't={', '    a={', '          1,', '      }, b=2', '}' }
+  local buf = child:open_buffer({ filetype = 'luabody', lines = lines })
+
+  child:format({ buf = buf })
+  expect.equality(child:lines(buf), expected)
+
+  child:format({ buf = buf })
+  expect.equality(child:lines(buf), expected)
 end
 
 T["the user's layout is kept where no Option asks for a change"] = function()

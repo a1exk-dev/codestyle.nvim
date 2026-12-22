@@ -48,13 +48,14 @@
 ---@field name string the display name
 ---@field filetypes string[] the Neovim filetypes that the plugin claims (ADR-0015)
 ---@field match? fun(buf: integer): boolean claims a buffer whose filetype no spec lists, or that has none; build it with `require('codestyle').match_globs` (ADR-0015)
----@field parsers table<string, string[]> filetype → parser names, first installed wins; `default` is required (ADR-0015)
+---@field parsers table<string, string[]> filetype → parser names, in order; each text uses the first installed parser that finds no error in it, else the first installed one; `default` is required (ADR-0015)
 ---@field uses? table<string, integer> language id → the export version this plugin needs from that plugin (ADR-0007)
 ---@field exports? codestyle.Exports what this plugin offers to plugins that use it (ADR-0007)
 ---@field options codestyle.OptionSpec[]
 ---@field migrations? codestyle.Migration[] renames of keys and choice ids, in the order they were made
 --- The key of the boolean Option that is PhpStorm's "Keep indents on empty lines", if the
---- language has one. `:checkhealth codestyle` warns when editorconfig's trim would strip those indents.
+--- language has one. The layout gives blank lines the indent of the next line when it is on, and
+--- empties them otherwise (ADR-0018). `:checkhealth codestyle` warns when editorconfig's trim would strip those indents.
 ---@field keep_indents_on_empty_lines? string
 --- True when the line of a formatter on-marker belongs to the marker region, so it keeps its
 --- column, as in HTML, XML and JSON (ADR-0018). By default that line is formatted.
