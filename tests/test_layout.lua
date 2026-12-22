@@ -536,6 +536,21 @@ T['Alignment']['a member behind an aligned container does not shift the column t
   expect.equality(child:lines(buf), expected)
 end
 
+T['Alignment']['two groups that shift each other end'] = function()
+  -- The comment in the value of `a` counts from the column of the values, and
+  -- the value of `b` is behind a comment, so each shift asks for the next one.
+  local lines = { 't={', 'a={', '1, --[[x]]', '},', 'b=--[[y]] 2', '}' }
+  local buf = child:open_buffer({ filetype = 'luabody', lines = lines })
+
+  local expected = { 't={', '    a={', '          1, --[[x]]', '      },', '    b=       --[[y]] 2', '}' }
+
+  child:format({ buf = buf })
+  expect.equality(child:lines(buf), expected)
+
+  child:format({ buf = buf })
+  expect.equality(child:lines(buf), expected)
+end
+
 T["the user's layout is kept where no Option asks for a change"] = function()
   local lines = {
     '-- a comment',

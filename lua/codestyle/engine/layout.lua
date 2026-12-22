@@ -16,6 +16,12 @@
 -- breaks drop the wraps if long, which the next passes choose again for the
 -- new lines; chopped groups stay chopped, as upstream.
 --
+-- The shifts of Alignments end for each set of line breaks. A column can move
+-- only with the backward-shift groups that it counts from. A leaf that shifts
+-- its group records these groups, and a shift that would close a cycle is
+-- refused. The records only grow and have no cycle, so each group stops when
+-- the groups that it counts from have stopped.
+--
 -- A Gap that touches a read-only part keeps its line feeds and spaces, and a
 -- line whose leading indent touches one keeps its indent; the pass places the
 -- leaves after them from where they are. A line's indent change is its own
@@ -219,6 +225,37 @@ function M.edits(root, lines, options)
   local dependent_breaks = {} ---@type table<integer, true> leaves on a new line because their parent has 2 or more lines
   local wrapping = #dependents == 0 -- whether a line that passes the right margin records a wrap
   local anchors = {} ---@type table<codestyle.Alignment, integer> columns of backward-shift groups
+  local shifted_by = {} ---@type table<codestyle.Alignment, table<codestyle.Alignment, true>> the groups that the column of each backward-shift group counts from
+
+  --- Records that a leaf whose column moves with `moves_with` shifts the
+  --- group. Returns false, and records nothing, when one of these groups
+  --- counts from the group itself.
+  ---@param alignment codestyle.Alignment
+  ---@param moves_with table<codestyle.Alignment, true>
+  ---@return boolean
+  local function may_shift(alignment, moves_with)
+    local seen = {} ---@type table<codestyle.Alignment, true>
+    ---@param groups table<codestyle.Alignment, true>
+    ---@return boolean
+    local function reaches(groups)
+      for group in pairs(groups) do
+        if group == alignment then
+          return true
+        elseif not seen[group] then
+          seen[group] = true
+          if reaches(shifted_by[group] or {}) then
+            return true
+          end
+        end
+      end
+      return false
+    end
+    if reaches(moves_with) then
+      return false
+    end
+    shifted_by[alignment] = vim.tbl_extend('force', shifted_by[alignment] or {}, moves_with)
+    return true
+  end
 
   --- The line feeds of the Gap before a leaf.
   ---@param index integer
@@ -361,25 +398,11 @@ function M.edits(root, lines, options)
       return column
     end
 
-    -- The leaf whose column the line of each leaf counts from.
-    local sources = {} ---@type table<integer, integer>
-    local line_source ---@type integer?
-
-    --- Whether the column of a leaf counts from a member of the group. Such a
-    --- leaf must not shift the group, because each shift would move it again.
-    ---@param index integer
-    ---@param alignment codestyle.Alignment
-    ---@return boolean
-    local function counts_from(index, alignment)
-      local source = sources[index]
-      while source do
-        if leaves[source].alignment == alignment then
-          return true
-        end
-        source = sources[source]
-      end
-      return false
-    end
+    -- The backward-shift groups that the column of each leaf moves with. The
+    -- sets are shared between leaves and never changed.
+    local moves_with = {} ---@type table<integer, table<codestyle.Alignment, true>>
+    local first_moves_with = {} ---@type table<codestyle.Alignment, table<codestyle.Alignment, true>>
+    local line_moves_with = {} ---@type table<codestyle.Alignment, true>
 
     for index, leaf in ipairs(leaves) do
       local start_row, start_col, end_row, end_col = range(leaf)
@@ -390,12 +413,14 @@ function M.edits(root, lines, options)
       if starts_line then
         line = line + line_feeds
         line_first = index
-        line_source = nil
+        line_moves_with = {}
         fixed = leaf.fixed_indent
         if fixed then
           col = width(lines[start_row + 1]:sub(1, start_col), options.indent(leaf.block).tab_size)
         else
-          col, line_source = line_column(index)
+          local source
+          col, source = line_column(index)
+          line_moves_with = source and moves_with[source] or {}
         end
       else
         local spaces
@@ -404,22 +429,27 @@ function M.edits(root, lines, options)
         col = col + spaces
       end
 
-      sources[index] = line_source
-
       local alignment = leaf.alignment
       if alignment and aligned_line[alignment] ~= line then
         aligned_line[alignment] = line
-        if not counts_from(index, alignment) then
-          widest[alignment] = math.max(widest[alignment] or 0, col)
+        local column = widest[alignment] or anchors[alignment] or -1
+        if alignment.backward_shift and col > column and may_shift(alignment, line_moves_with) then
+          widest[alignment] = col
         end
         local target = anchors[alignment] or first_col[alignment]
         if not target then
           first_col[alignment] = col
+          first_moves_with[alignment] = line_moves_with
         elseif not fixed and (starts_line or col < target) then
           keep = keep and col == target
           col = target
         end
+        if not fixed then
+          local group = alignment.backward_shift and { [alignment] = true } or {}
+          line_moves_with = vim.tbl_extend('force', line_moves_with, first_moves_with[alignment] or {}, group)
+        end
       end
+      moves_with[index] = line_moves_with
 
       if starts_line and not (alignment and first_aligned[alignment] < index) then
         for depth = #leaf.chain, 2, -1 do
@@ -436,7 +466,7 @@ function M.edits(root, lines, options)
       else
         line = line + end_row - start_row
         line_first = index
-        line_source = nil
+        line_moves_with = {}
         col = width(lines[end_row + 1]:sub(1, end_col), options.indent(leaf.block).tab_size)
       end
 
@@ -490,10 +520,8 @@ function M.edits(root, lines, options)
       places = nil
     elseif places then
       for alignment, column in pairs(widest) do
-        if alignment.backward_shift and column > (anchors[alignment] or -1) then
-          anchors[alignment] = column
-          places = nil
-        end
+        anchors[alignment] = column
+        places = nil
       end
     end
   until places
