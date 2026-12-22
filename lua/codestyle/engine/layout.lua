@@ -197,7 +197,10 @@ function M.edits(root, lines, options)
       return old
     end
     local line_feeds = 0
-    if old > 0 and spacing.keep_line_breaks then
+    -- A Spacing that joins line breaks still keeps blank lines when it has a
+    -- `keep_blank_lines` of 1 or more (`WhiteSpace.arrangeLineFeeds`).
+    local keeps_blank_lines = old > 1 and (spacing.keep_blank_lines or 0) > 0
+    if old > 0 and spacing.keep_line_breaks or keeps_blank_lines then
       line_feeds = math.min(old, (spacing.keep_blank_lines or math.huge) + 1)
     end
     line_feeds = math.max(line_feeds, spacing.min_line_feeds)
