@@ -28,6 +28,7 @@
 ---@class codestyle.Preview
 ---@field attach fun(draft: codestyle.Draft, view: codestyle.PreviewView): codestyle.PreviewHandle
 
+local installed_parsers = require('codestyle.parsers').installed
 local parse_cache = require('codestyle.parse_cache')
 
 local M = {}
@@ -61,17 +62,6 @@ local NO_SAMPLE = { '', '  No Preview for this Tab.' }
 ---@param deps { registry: codestyle.Registry, format_run: codestyle.FormatRun }
 ---@return codestyle.Preview
 function M.new(deps)
-  --- The first parser of `parsers.default` that is installed.
-  ---@param spec codestyle.Spec
-  ---@return string?
-  local function default_parser(spec)
-    for _, parser in ipairs(spec.parsers.default or {}) do
-      if vim.treesitter.language.add(parser) then
-        return parser
-      end
-    end
-  end
-
   ---@type codestyle.Preview
   return {
     attach = function(draft, view)
@@ -158,9 +148,9 @@ function M.new(deps)
           view.status(nil)
           return
         end
-        local parser = default_parser(spec)
-        highlight(language, spec, parser)
-        if not parser then
+        local parsers = installed_parsers(spec.parsers.default or {})
+        highlight(language, spec, parsers[1])
+        if #parsers == 0 then
           set_lines(tab.sample)
           draw_slots()
           view.status(('⚠ %s: no parser %s'):format(language, table.concat(spec.parsers.default or {}, ', ')))
@@ -170,7 +160,7 @@ function M.new(deps)
         local result, failure = deps.format_run.run({
           lines = tab.sample,
           language = language,
-          parser = parser,
+          parsers = parsers,
           code_style = draft.code_style(),
           cache = cache,
         })

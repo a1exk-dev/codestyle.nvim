@@ -93,10 +93,10 @@ function M.new(deps)
       return
     end
     vim.health.ok(
-      ('%s: %s formats it with the parser "%s"'):format(
+      ('%s: %s formats it with the parser %s'):format(
         label(buf),
         deps.registry.plugin(choice.language),
-        choice.parser
+        '"' .. table.concat(choice.parsers, '", else "') .. '"'
       )
     )
     local formatters = other_conform_formatters(buf)
