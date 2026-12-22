@@ -41,6 +41,11 @@ Each Language Plugin has its own help file with the tag |codestyle-<id>|,
 where `<id>` is its language id, such as `:help codestyle-json`. It lists the
 language's filetypes, parsers and Options.
 
+A Language Plugin can list several parsers. For each text, the Core uses the
+first installed one that finds no syntax error. When each of them finds one,
+the Core uses the first installed parser. The Preview always highlights with
+the first installed parser.
+
 The language `general` is part of the Core. It holds the Options that every
 language shares: "Hard wrap at", "Do not format" and the formatter markers
 (`@formatter:off` and `@formatter:on`).

@@ -14,13 +14,14 @@ local language_context = require('codestyle.language_context')
 local line_endings = require('codestyle.line_endings')
 local markers = require('codestyle.markers')
 local parse_cache = require('codestyle.parse_cache')
+local parsers = require('codestyle.parsers')
 local read_only = require('codestyle.read_only')
 local text = require('codestyle.text')
 
 ---@class codestyle.FormatRequest
 ---@field lines string[]
 ---@field language string the language id
----@field parser string
+---@field parsers string[] the installed parsers to try on each text, in order (ADR-0015)
 ---@field code_style codestyle.CodeStyle
 ---@field range? codestyle.Range the whole lines to format, nil for the whole text
 ---@field path? string the absolute path of the file, nil when it has none (the Preview)
@@ -107,7 +108,16 @@ function M.new(deps)
         return unpack(results, 1, results.n)
       end
 
-      local parse = request.cache and request.cache.parse or parse_cache.parse
+      local parse_with = request.cache and request.cache.parse or parse_cache.parse
+      --- Parses a whole text with the first parser that reads it.
+      ---@param source string
+      ---@return TSNode root
+      ---@return string parser
+      local function parse(source)
+        return parsers.parse(request.parsers, function(parser)
+          return parse_with(source, parser)
+        end)
+      end
       local languages = language_context.new({ registry = deps.registry, code_style = request.code_style })
       -- Getting the language loads its formatter: the first call into the
       -- plugin's code.
@@ -148,7 +158,6 @@ function M.new(deps)
           code_style = request.code_style,
           lines = lines,
           language = request.language,
-          parser = request.parser,
           range = range,
           mode = request.arrangement or 'auto',
           buf = request.buf,
@@ -176,10 +185,11 @@ function M.new(deps)
       ---@return codestyle.FormatContext
       local function context()
         local source = text.source(lines)
+        local root, parser = parse(source)
         return {
           language = request.language,
-          parser = request.parser,
-          root = parse(source, request.parser),
+          parser = parser,
+          root = root,
           source = source,
           values = values,
           uses = language.uses,

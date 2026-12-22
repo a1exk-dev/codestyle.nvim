@@ -405,7 +405,7 @@ T['runs']['the run returns the Slot and rule of each entry, at its row in the re
     return _G.core.format_run.run({
       lines = ...,
       language = 'lua',
-      parser = 'lua',
+      parsers = { 'lua' },
       code_style = code_style,
     }).matches
   ]],

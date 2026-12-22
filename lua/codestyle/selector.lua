@@ -5,7 +5,7 @@
 
 ---@class codestyle.Choice
 ---@field language string the language id
----@field parser string
+---@field parsers string[] the installed parsers of the filetype's list, in order; the text picks one of them
 
 ---@alias codestyle.NoChoiceReason
 ---| 'no_claim' no plugin claims the buffer
@@ -23,6 +23,8 @@
 
 ---@class codestyle.Selector
 ---@field choose fun(buf: integer): codestyle.Choice?, codestyle.NoChoice?
+
+local installed_parsers = require('codestyle.parsers').installed
 
 local M = {}
 
@@ -167,10 +169,9 @@ function M.new(deps)
     for _, key in ipairs(vim.list_extend(filetype_keys(filetype), { 'default' })) do
       names = names or parsers[key]
     end
-    for _, name in ipairs(names) do
-      if vim.treesitter.language.add(name) then
-        return { language = id, parser = name }
-      end
+    local installed = installed_parsers(names)
+    if #installed > 0 then
+      return { language = id, parsers = installed }
     end
     return nil,
       {

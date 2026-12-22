@@ -2,6 +2,7 @@
 -- combined parse, and the text that the embedded plugin sees. The Engine and
 -- Arrangement share them, so an embedded plugin gets the same `ctx` from both.
 
+local parsers_of = require('codestyle.parsers')
 local text = require('codestyle.text')
 
 local M = {}
@@ -32,16 +33,20 @@ function M.mask(lines, ranges)
 end
 
 --- One parse of all the parts as one region: it sees only their text, with
---- the positions of the whole text, as an injection (ADR-0008).
+--- the positions of the whole text, as an injection (ADR-0008). The parser is
+--- the first one that reads the parts (ADR-0015).
 ---@param source string the whole text
----@param parser string
+---@param parsers string[] the installed parsers, one or more
 ---@param ranges integer[][]
 ---@return TSNode root
-function M.parse(source, parser, ranges)
-  local tree = vim.treesitter.get_string_parser(source, parser)
-  ---@diagnostic disable-next-line: invisible
-  tree:set_included_regions({ vim.deepcopy(ranges) })
-  return tree:parse(true)[1]:root()
+---@return string parser the parser of `root`
+function M.parse(source, parsers, ranges)
+  return parsers_of.parse(parsers, function(parser)
+    local tree = vim.treesitter.get_string_parser(source, parser)
+    ---@diagnostic disable-next-line: invisible
+    tree:set_included_regions({ vim.deepcopy(ranges) })
+    return tree:parse(true)[1]:root()
+  end)
 end
 
 return M

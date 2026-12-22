@@ -83,22 +83,21 @@ end
 
 ---@param registry codestyle.Registry
 ---@param language string
----@return string? parser
+---@return string[]? installed
 ---@return string? problem
-local function parser_of(registry, language)
+local function parsers_of(registry, language)
   local status = registry.status(language)
   if not status then
     return nil, ('no installed Language Plugin has the language id "%s"'):format(language)
   elseif status.kind == 'refused' or status.kind == 'formatting_off' then
     return nil, ('the Language Plugin of "%s" is not used: %s'):format(language, status.reason)
   end
-  local parsers = (registry.get(language) --[[@as codestyle.Spec]]).parsers.default or {}
-  for _, parser in ipairs(parsers) do
-    if vim.treesitter.language.add(parser) then
-      return parser
-    end
+  local names = (registry.get(language) --[[@as codestyle.Spec]]).parsers.default or {}
+  local installed = require('codestyle.parsers').installed(names)
+  if #installed > 0 then
+    return installed
   end
-  return nil, ('no parser of "%s" is installed: %s'):format(language, table.concat(parsers, ', '))
+  return nil, ('no parser of "%s" is installed: %s'):format(language, table.concat(names, ', '))
 end
 
 --- Runs the checks and returns the report. It changes no file.
@@ -117,8 +116,8 @@ function M.run(opts)
   ---@type codestyle.testing.Report
   local report = { language = opts.language, ok = false, results = {}, counts = count({}), notices = messages }
 
-  local parser, problem = parser_of(registry, opts.language)
-  if not parser then
+  local parsers, problem = parsers_of(registry, opts.language)
+  if not parsers then
     report.error = problem
     return report
   end
@@ -126,7 +125,7 @@ function M.run(opts)
     registry = registry,
     format_run = core.format_run,
     language = opts.language,
-    parser = parser,
+    parsers = parsers,
     draft = core.draft,
     -- The Menu's import, but without its notices: the outcome of a case tells what the import found.
     scheme_xml = require('codestyle.scheme_xml').new({

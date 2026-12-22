@@ -8,8 +8,8 @@
 ---@field formatter codestyle.Formatter
 ---@field values codestyle.Values its own values, `general`, and under each used id that language's values
 ---@field uses table<string, table> the exported handlers of each used language
+---@field parsers? string[] the installed parsers of an Embedded Language, in order; each part picks one of them (ADR-0015)
 ---@field keep_indents_on_empty_lines boolean the value of the Option that its spec names, false with none
----@field parser? string the parser of an Embedded Language
 
 --- Why an Embedded Language cannot format its part. A nil `message` is
 --- silent: the Registry has already warned.
@@ -21,6 +21,8 @@
 ---@class codestyle.Languages
 ---@field get fun(id: string): codestyle.Language a language that the Selector chose
 ---@field embedded fun(id: string, parser_key?: string): codestyle.Language?, codestyle.NoLanguage?
+
+local installed_parsers = require('codestyle.parsers').installed
 
 local M = {}
 
@@ -84,10 +86,9 @@ function M.new(deps)
       end
       local parsers = registry.get(id).parsers
       local names = parser_key and parsers[parser_key] or parsers.default
-      for _, name in ipairs(names) do
-        if vim.treesitter.language.add(name) then
-          return vim.tbl_extend('force', {}, language, { parser = name })
-        end
+      local installed = installed_parsers(names)
+      if #installed > 0 then
+        return vim.tbl_extend('force', {}, language, { parsers = installed })
       end
       return nil,
         {
