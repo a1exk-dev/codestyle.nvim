@@ -99,22 +99,18 @@ function M.run(opts)
     report.error = problem
     return report
   end
-  local all = checks.of(opts.cases_dir and cases.read(opts.cases_dir) or {}, {
-    registry = registry,
-    format_run = core.format_run,
-    language = opts.language,
-    parser = parser,
-  })
+  local deps = { registry = registry, format_run = core.format_run, language = opts.language, parser = parser }
 
   local listed = opts.expected_failures or {}
   local seen = {} ---@type table<string, true>
   local results = report.results
-  for _, check in ipairs(all) do
-    seen[check.id] = true
-    local outcome = check.run()
+  for _, case in ipairs(opts.cases_dir and cases.read(opts.cases_dir) or {}) do
+    local id = 'case/' .. case.name
+    seen[id] = true
+    local outcome = checks.check(case, deps)
     ---@type codestyle.testing.Result
-    local result = { id = check.id, verdict = outcome.status, message = outcome.message }
-    local reason = listed[check.id] ---@type string?
+    local result = { id = id, verdict = outcome.status, message = outcome.message }
+    local reason = listed[id] ---@type string?
     if reason and outcome.status == 'fail' then
       result.verdict, result.reason = 'expected_failure', reason
     elseif reason and outcome.status == 'pass' then
