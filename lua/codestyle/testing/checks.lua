@@ -350,6 +350,7 @@ function M.new(deps)
   ---@param preset codestyle.testing.CorpusPreset
   ---@return codestyle.testing.Outcome
   local function check_preset(preset)
+    ---@param each codestyle.Preset
     local own = vim.iter(spec.presets or {}):find(function(each)
       return each.name == preset.name
     end)

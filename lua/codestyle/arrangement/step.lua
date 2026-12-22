@@ -133,6 +133,7 @@ function M.run(request)
 
   -- Embedded parts: only when the host has Blocks and another language has
   -- Arrangement, so a plain run builds nothing more.
+  ---@param id string
   local others = vim.iter(registry.languages()):any(function(id)
     local spec = registry.get(id)
     return id ~= request.language and spec ~= nil and spec.arrangement ~= nil

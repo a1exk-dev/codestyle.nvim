@@ -4,7 +4,7 @@ The Core's own tests run on mini.test. They format small fake Language Plugins t
 
 ## Runner
 
-- One headless command runs mini.test over `tests/`. Each Menu case runs in a child Neovim with a fixed size, colour scheme and status line, so screenshots stay the same across Neovim versions.
+- One headless command runs mini.test over `tests/`. Each Menu case runs in a child Neovim with a fixed size, colour scheme and status line, so screenshots stay the same on Neovim 0.11 and 0.12. Neovim 0.13 highlights the Menu differently, so from 0.13 on no screenshot is compared, and the required check on 0.11 is the one that compares them.
 - mini.test, snacks.nvim and conform.nvim are test dependencies, pinned to commits like the plugins' `test/deps.lua` (ADR-0013), in a gitignored `.tests/`.
 - Language Plugins keep their no-framework runner (ADR-0013). The Core's tests test `codestyle.testing` itself, including the run-twice check (ADR-0016), on the fake languages.
 

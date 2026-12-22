@@ -58,11 +58,7 @@ jobs:
           neovim: true
           version: nightly
 
-      # Nightly renders the Menu differently from the releases, so the
-      # screenshots are not compared there; every fact test still runs.
       - name: Run tests
-        env:
-          CODESTYLE_SKIP_SCREENSHOTS: "1"
         run: nvim --headless -l tests/run.lua
 
   stylua:
