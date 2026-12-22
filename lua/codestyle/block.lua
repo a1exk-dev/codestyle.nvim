@@ -8,6 +8,7 @@
 ---@field indent? codestyle.Indent relative to the parent; nil is `none`
 ---@field wrap? codestyle.Wrap the wrap group whose line break may go before this Block
 ---@field alignment? codestyle.Alignment the alignment group of this Block
+---@field move_inner_lines? boolean see `codestyle.BlockOpts`
 ---@field embed? codestyle.EmbedPoint set on an Embed Point (`require('codestyle.embed')`)
 
 ---@class codestyle.BlockOpts
@@ -18,6 +19,9 @@
 ---@field indent? codestyle.Indent
 ---@field wrap? codestyle.Wrap
 ---@field alignment? codestyle.Alignment
+--- For a Block with no children on 2 or more lines, such as a comment: its lines after the first one move
+--- by as many columns as its start. Without it they keep their text, as a multi-line string must.
+---@field move_inner_lines? boolean
 
 local M = {}
 
@@ -38,6 +42,7 @@ function M.new(opts)
     indent = opts.indent,
     wrap = opts.wrap,
     alignment = opts.alignment,
+    move_inner_lines = opts.move_inner_lines,
   }
 end
 

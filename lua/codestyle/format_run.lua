@@ -21,6 +21,7 @@ local text = require('codestyle.text')
 ---@class codestyle.FormatRequest
 ---@field lines string[]
 ---@field language string the language id
+---@field filetype? string the filetype for `ctx.filetype`; nil in the Preview and for a buffer with no filetype
 ---@field parsers string[] the installed parsers to try on each text, in order (ADR-0015)
 ---@field code_style codestyle.CodeStyle
 ---@field range? codestyle.Range the whole lines to format, nil for the whole text
@@ -158,6 +159,7 @@ function M.new(deps)
           code_style = request.code_style,
           lines = lines,
           language = request.language,
+          filetype = request.filetype,
           range = range,
           mode = request.arrangement or 'auto',
           buf = request.buf,
@@ -188,6 +190,7 @@ function M.new(deps)
         local root, parser = parse(source)
         return {
           language = request.language,
+          filetype = request.filetype,
           parser = parser,
           root = root,
           source = source,
@@ -195,6 +198,12 @@ function M.new(deps)
           uses = language.uses,
           range = range,
         }
+      end
+
+      --- The marker regions of the text of the current step.
+      ---@return codestyle.Part[]
+      local function regions_now()
+        return marker_regions and marker_regions.regions(lines, spec.on_marker_in_region) or {}
       end
 
       --- Drops the edits in marker regions, applies the edits inside the
@@ -205,7 +214,7 @@ function M.new(deps)
         if marker_regions then
           -- Marker regions are found again in the text of each step, and their
           -- edits are dropped without a notice: the plugin cannot know them.
-          local regions = read_only.new(marker_regions.regions(lines, spec.on_marker_in_region))
+          local regions = read_only.new(regions_now())
           edits = vim.tbl_filter(function(edit)
             return not regions.touches(edit)
           end, edits)
@@ -255,7 +264,7 @@ function M.new(deps)
           end)
         else
           timed('engine', function()
-            local edits, engine_notices, engine_keeps = engine.layout(context(), languages)
+            local edits, engine_notices, engine_keeps = engine.layout(context(), languages, regions_now())
             keep_indents = engine_keeps
             vim.list_extend(notices, engine_notices)
             apply(edits)

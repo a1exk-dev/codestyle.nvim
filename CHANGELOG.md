@@ -15,6 +15,8 @@
 - Try the next installed parser of a Language Plugin's list when a parser finds an error in the text ([#148](https://github.com/a1exk-dev/codestyle.nvim/pull/148)) (Aliaksandr Katkou)
 - Add a line break that depends on the container to Spacing: with `depends_on_parent`, or the second argument of `spaces` and `space_if` in `codestyle.spacing_builder`, a Gap gets a line break when its parent Block is on 2 or more lines ([#148](https://github.com/a1exk-dev/codestyle.nvim/pull/148)) (Aliaksandr Katkou)
 - Add the Wrap type `always` to `codestyle.wrap`: each member of the group starts a line, the first only with `wrap_first` ([#148](https://github.com/a1exk-dev/codestyle.nvim/pull/148)) (Aliaksandr Katkou)
+- Add `move_inner_lines` to `codestyle.block`: the inner lines of a multi-line Block, such as a comment, move with its first line ([#148](https://github.com/a1exk-dev/codestyle.nvim/pull/148)) (Aliaksandr Katkou)
+- Add `ctx.filetype`, the filetype of the buffer; `codestyle.testing` takes it, and the parsers of a case, from the name of the `input.*` file ([#148](https://github.com/a1exk-dev/codestyle.nvim/pull/148)) (Aliaksandr Katkou)
 
 ### Removed
 

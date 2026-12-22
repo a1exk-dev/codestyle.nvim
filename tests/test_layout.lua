@@ -2,7 +2,8 @@
 -- `SpacingBuilder`, Indent, continuation indent, Wrap and Alignment, on the
 -- fake `lua` and `luabody` plugins, a Spacing that joins line breaks on the fake `joins`
 -- plugin, and the line breaks that depend on a container on the fake `tables`
--- plugin, through real buffers.
+-- plugin, with the inner lines that move with their Block, through real
+-- buffers.
 
 local H = dofile('tests/helpers.lua')
 local expect = MiniTest.expect
@@ -678,6 +679,114 @@ T['Alignment']['a member behind an aligned container does not shift the column t
 
   child:format({ buf = buf })
   expect.equality(child:lines(buf), expected)
+end
+
+T['Alignment']['a member behind a moved comment does not shift the column that the comment counts from'] = function()
+  -- The value of `b` is on the last line of the comment, which moves with the
+  -- value of `a`, so a shift to `b` would never end.
+  expect_stable({
+    filetype = 'luabody',
+    languages = {},
+    lines = { 't={', 'a={1, --[[ x', '          ]] 2}, b=3', '}' },
+    expected = { 't={', '    a={1, --[[ x', '              ]] 2}, b=3', '}' },
+  })
+end
+
+T['inner lines'] = MiniTest.new_set()
+
+for _, row in ipairs({
+  {
+    name = 'move with the first line of a marked Block',
+    lines = { 'x = {', '--[[ a', '     b ]]', '}' },
+    expected = { 'x = {', '    --[[ a', '         b ]]', '}' },
+  },
+  {
+    name = 'keep their text in a Block with no mark',
+    comments = { move_inner_lines = false },
+    lines = { 'x = {', '--[[ a', '     b ]]', '}' },
+    expected = { 'x = {', '    --[[ a', '     b ]]', '}' },
+  },
+  {
+    name = 'stop at column 0 when they move to the left',
+    lines = { 'x = {', '        --[[ a', '  b', '      c ]]', '}' },
+    expected = { 'x = {', '    --[[ a', 'b', '  c ]]', '}' },
+  },
+  {
+    name = 'move with a Block that is not first on its line',
+    lines = { 'x = {', '    a,   --[[ a', '           b ]]', '}' },
+    expected = { 'x = {', '    a, --[[ a', '         b ]]', '}' },
+  },
+  {
+    name = 'get their blanks with the tab Options',
+    indent = { use_tab = true },
+    lines = { 'x = {', '--[[ a', '  b', '    c ]]', '}' },
+    expected = { 'x = {', '\t--[[ a', '\t  b', '\t\tc ]]', '}' },
+  },
+  {
+    name = 'get tabs when the first line gets them and keeps its column',
+    indent = { use_tab = true },
+    lines = { 'x = {', '    --[[ a', '      b ]]', '}' },
+    expected = { 'x = {', '\t--[[ a', '\t  b ]]', '}' },
+  },
+  {
+    name = 'keep their text when the Block does not move, also after a tab in the line',
+    lines = { 'x = {', '    "\ta", --[[ a', '\t', '  \tb ]]', '}' },
+    expected = { 'x = {', '    "\ta", --[[ a', '\t', '  \tb ]]', '}' },
+  },
+  {
+    name = 'give their new column to the text after the Block',
+    wrap = { items = 'if_long' },
+    lines = { 'x = {', '--[[ a', '         b ]] y, zz', '}' },
+    expected = { 'x = {', '    --[[ a', '             b ]] y,', '    zz', '}' },
+  },
+  {
+    name = 'keep their text outside the range',
+    range = { 1, 3 },
+    lines = { 'x = {', '--[[ a', '  b', '  c ]]', '}' },
+    expected = { 'x = {', '    --[[ a', '      b', '  c ]]', '}' },
+  },
+  {
+    name = 'keep their text when the range starts inside the Block',
+    range = { 3, 5 },
+    lines = { 'x = {', '--[[ a', '  b', '  c ]]', '}' },
+    expected = { 'x = {', '--[[ a', '  b', '  c ]]', '}' },
+  },
+  {
+    name = 'keep their text in a marker region',
+    lines = { 'x = {', '--[[ a', 'b @formatter:off', '  c', 'd @formatter:on', 'e ]]', '}' },
+    expected = { 'x = {', '    --[[ a', '    b @formatter:off', '  c', 'd @formatter:on', '    e ]]', '}' },
+  },
+  {
+    name = 'keep their text when a marker region keeps the first line',
+    lines = { 'x = {', '-- @formatter:off', '  a,', '--[[ @formatter:on', '  b ]]', '}' },
+    expected = { 'x = {', '    -- @formatter:off', '  a,', '--[[ @formatter:on', '  b ]]', '}' },
+  },
+  {
+    name = 'are empty when they are blank',
+    lines = { 'x = {', '--[[ a', '', '  ', '  b ]]', '}' },
+    expected = { 'x = {', '    --[[ a', '', '', '      b ]]', '}' },
+  },
+  {
+    name = 'move also when they are blank, with "Keep indents on empty lines" on',
+    indent = { keep_on_empty_lines = true },
+    lines = { 'x = {', '--[[ a', '', '  ', '  b ]]', '}' },
+    expected = { 'x = {', '    --[[ a', '    ', '      ', '      b ]]', '}' },
+  },
+}) do
+  T['inner lines'][row.name] = function()
+    local tables = {
+      comments = row.comments or { move_inner_lines = true },
+      indent = row.indent,
+      wrap = vim.tbl_extend('force', { hard_wrap_at = 20 }, row.wrap or {}),
+    }
+    expect_stable({
+      filetype = 'tables',
+      languages = { tables = tables },
+      lines = row.lines,
+      range = row.range,
+      expected = row.expected,
+    })
+  end
 end
 
 T["the user's layout is kept where no Option asks for a change"] = function()

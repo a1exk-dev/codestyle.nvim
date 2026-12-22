@@ -34,7 +34,11 @@ local function build_node(node, values, nested)
       end
     end
   end
-  return block.new({ node = node, children = children })
+  return block.new({
+    node = node,
+    children = children,
+    move_inner_lines = node:type() == 'comment' and values.comments.move_inner_lines,
+  })
 end
 
 ---@param values codestyle.Values
@@ -53,6 +57,9 @@ end
 return {
   build = function(ctx)
     return build_node(ctx.root, ctx.values, false)
+  end,
+  indent_options = function(values)
+    return { size = 4, continuation = 8, use_tab = values.indent.use_tab, tab_size = 4 }
   end,
   right_margin = function(values)
     return values.wrap.hard_wrap_at
