@@ -1,6 +1,6 @@
 -- The fake `tables` Language Plugin (ADR-0017), on Neovim's bundled `lua`
 -- parser: Lua tables as nested containers, for the Wraps and the dependent
--- line breaks of the layout.
+-- line breaks of the layout, and comments whose inner lines can move with them.
 
 ---@type codestyle.Spec
 return {
@@ -10,7 +10,10 @@ return {
   filetypes = { 'tables' },
   parsers = { default = { 'lua' } },
   keep_indents_on_empty_lines = 'indent.keep_on_empty_lines',
+  on_marker_in_region = true,
   options = {
+    { key = 'comments.move_inner_lines', type = 'boolean', default = false, label = 'Move inner lines' },
+    { key = 'indent.use_tab', type = 'boolean', default = false, label = 'Use tab character' },
     { key = 'indent.keep_on_empty_lines', type = 'boolean', default = false, label = 'Keep indents on empty lines' },
     -- The least blank lines; -1 asks for no line break.
     { key = 'blank_lines.after_comma', type = 'integer', min = -1, max = 9, default = -1, label = 'After comma' },
@@ -46,6 +49,8 @@ return {
         'wrap.hard_wrap_at',
         'blank_lines.after_comma',
         'indent.keep_on_empty_lines',
+        'indent.use_tab',
+        'comments.move_inner_lines',
       },
       sample = { 'x = {1, {2}}' },
     },

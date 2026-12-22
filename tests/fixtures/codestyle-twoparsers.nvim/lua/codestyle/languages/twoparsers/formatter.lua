@@ -54,6 +54,8 @@ return {
     end,
   },
   build = function(ctx)
+    -- For the tests of `ctx.filetype`.
+    _G.codestyle_test_build = { language = ctx.language, filetype = ctx.filetype }
     return build_node(ctx.root)
   end,
   rules = { around_assignment('variable_list', 1), around_assignment('translation_unit', 2) },

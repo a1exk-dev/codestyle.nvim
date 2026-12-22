@@ -37,6 +37,20 @@ local function filetype_keys(filetype)
   return base and { filetype, base } or { filetype }
 end
 
+--- The parser names of a filetype in a spec's `parsers`: the list of its whole
+--- name, else of its base, else `default`.
+---@param parsers table<string, string[]>
+---@param filetype string
+---@return string[]
+function M.parser_names(parsers, filetype)
+  for _, key in ipairs(filetype_keys(filetype)) do
+    if parsers[key] then
+      return parsers[key]
+    end
+  end
+  return parsers.default
+end
+
 --- A `match(buf)` that is true when the buffer's file name matches one of the
 --- globs, as PhpStorm assigns file names to a language (ADR-0015).
 ---@param globs string[] such as `{ 'phpunit.xml.dist', '*.es6' }`
@@ -164,11 +178,7 @@ function M.new(deps)
     if status.kind == 'refused' or status.kind == 'formatting_off' then
       return nil, { reason = status.kind, filetype = filetype, language = id, message = status.reason }
     end
-    local parsers = registry.get(id).parsers
-    local names
-    for _, key in ipairs(vim.list_extend(filetype_keys(filetype), { 'default' })) do
-      names = names or parsers[key]
-    end
+    local names = M.parser_names(registry.get(id).parsers, filetype)
     local installed = installed_parsers(names)
     if #installed > 0 then
       return { language = id, parsers = installed }

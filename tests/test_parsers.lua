@@ -151,7 +151,92 @@ T['the Preview formats with the parser that reads the sample, and highlights wit
   expect.equality(child.lua_get("require('vim.treesitter.highlighter').active[...].tree:lang()", { buf }), 'lua')
 end
 
-T['codestyle.testing formats each case with the parser that reads its input'] = function()
+T['ctx.filetype'] = MiniTest.new_set()
+
+--- Runs `codestyle.testing` over one case `x=1;` of `twoparsers`.
+---@param input string the name of its input file
+---@param output string
+---@return table report
+local function run_case(input, output)
+  local dir = child.paths.root .. '/cases'
+  child:write_file(dir .. '/one/codestyle.json', '{}')
+  child:write_file(dir .. '/one/' .. input, 'x=1;\n')
+  child:write_file(dir .. '/one/output.txt', output)
+  child.lua("vim.filetype.add({ extension = { one = 'oneparser', none = 'nosuchparser' } })")
+  return child.lua("return require('codestyle.testing').run(...)", { { language = 'twoparsers', cases_dir = dir } })
+end
+
+for _, row in ipairs({
+  {
+    name = 'is the filetype of a real buffer',
+    run = function()
+      format('oneparser', { 'x=1;' })
+    end,
+    filetype = 'oneparser',
+  },
+  {
+    name = 'is nil in a buffer with no filetype',
+    run = function()
+      local buf = child:open_buffer({ lines = { 'x=1;' } })
+      child.b.codestyle_language = 'twoparsers'
+      child:format({ buf = buf })
+    end,
+  },
+  {
+    name = 'is nil in an embedded part',
+    run = function()
+      format('markdown', { '```twoparsers', 'x=1;', '```', '' })
+    end,
+  },
+  {
+    name = 'is nil in the Preview',
+    run = function()
+      child:open_buffer({ filetype = 'twoparsers', lines = { 'x=1' } })
+      M.open_menu(child)
+    end,
+  },
+  {
+    name = 'is the filetype of the input file of a hand-written case',
+    run = function()
+      run_case('input.one', 'x  =  1;\n')
+    end,
+    filetype = 'oneparser',
+  },
+  {
+    name = 'is nil in a hand-written case whose input file has no filetype',
+    run = function()
+      run_case('input.unknown_name', 'x = 1;\n')
+    end,
+  },
+}) do
+  T['ctx.filetype'][row.name] = function()
+    row.run()
+
+    local expected = { language = 'twoparsers', filetype = row.filetype }
+    expect.equality(child.lua_get('_G.codestyle_test_build'), expected)
+    expect.equality(child.lua_get('_G.codestyle_test_entries'), expected)
+  end
+end
+
+T['codestyle.testing'] = MiniTest.new_set()
+
+for _, row in ipairs({
+  { name = 'the list of the filetype of the input file', input = 'input.one', output = 'x  =  1;\n' },
+  { name = 'the default list for a filetype with no list', input = 'input.txt', output = 'x = 1;\n' },
+  { name = 'the default list for a file with no filetype', input = 'input.unknown_name', output = 'x = 1;\n' },
+}) do
+  T['codestyle.testing']['takes the parsers of a case from ' .. row.name] = function()
+    expect.equality(run_case(row.input, row.output).results, { { id = 'case/one', verdict = 'pass' } })
+  end
+end
+
+T['codestyle.testing']['fails a case when no parser of its filetype is installed'] = function()
+  expect.equality(run_case('input.none', 'x = 1;\n').results, {
+    { id = 'case/one', verdict = 'fail', message = 'no parser of "twoparsers" is installed: no_such_parser' },
+  })
+end
+
+T['codestyle.testing']['formats each case with the parser that reads its input'] = function()
   local dir = child.paths.root .. '/cases'
   for name, case in pairs({
     first = { input = 'x=1\n', output = 'x = 1\n' },

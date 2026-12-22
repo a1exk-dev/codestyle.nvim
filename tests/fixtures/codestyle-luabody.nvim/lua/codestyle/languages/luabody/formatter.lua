@@ -1,7 +1,8 @@
 -- The `luabody` formatter: the Blocks of the fake `lua`, but each statement of
 -- a body has the `normal` Indent and the body has none. The first statement
 -- starts where its body starts, so the body's column contains its Indent. The
--- values of a table's fields, also tables, share one backward-shift Alignment.
+-- values of a table's fields, also tables, share one backward-shift Alignment. The
+-- inner lines of a comment move with it.
 
 local alignment = require('codestyle.alignment')
 local indent = require('codestyle.indent')
@@ -20,6 +21,7 @@ local function restyle(block)
     if child.type == 'field' and #child.children == 3 then
       child.children[3].alignment = values
     end
+    child.move_inner_lines = child.type == 'comment'
     restyle(child)
   end
   return block

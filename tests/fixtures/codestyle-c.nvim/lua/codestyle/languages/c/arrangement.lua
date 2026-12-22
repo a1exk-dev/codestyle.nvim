@@ -24,6 +24,8 @@ end
 ---@param ctx codestyle.ArrangementContext
 ---@return codestyle.ArrangementEntry[]
 function M.entries(ctx)
+  -- For the tests of `ctx.filetype`.
+  _G.codestyle_test_entries = { language = ctx.language, filetype = ctx.filetype }
   local entries = {}
   for child in ctx.root:iter_children() do
     local declarator = child:type() == 'declaration' and child:field('declarator')[1]

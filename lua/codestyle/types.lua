@@ -168,6 +168,9 @@
 --- `ctx` and their arguments (ADR-0016).
 ---@class codestyle.FormatContext
 ---@field language string the language id
+--- The filetype of the buffer, or of the `input.*` name of a hand-written case; nil in the Preview, for an
+--- embedded part, and for a buffer with no filetype. Use it only for what the parse tree does not tell.
+---@field filetype? string
 ---@field parser string the name of the parser of `root`
 ---@field root TSNode the root of the parse tree of `source`
 ---@field source string the text being formatted, lines joined by `\n`
