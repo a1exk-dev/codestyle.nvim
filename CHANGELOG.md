@@ -5,6 +5,7 @@
 ### Changed
 
 - **Breaking:** Judge the cases of a Flagged Option in `codestyle.testing` as all others: the run ignores `flagged`, and only `expected_failures` permits a failure ([#146](https://github.com/a1exk-dev/codestyle.nvim/pull/146)) (Aliaksandr Katkou)
+- Count the indent of a line from the nearest parent Block that starts its own line, as PhpStorm does, so the lines of a container that opens in the middle of a line can move (Aliaksandr Katkou)
 
 ### Added
 
