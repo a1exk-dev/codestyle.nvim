@@ -9,6 +9,7 @@
 ---@field values codestyle.Values its own values, `general`, and under each used id that language's values
 ---@field uses table<string, table> the exported handlers of each used language
 ---@field parsers? string[] the installed parsers of an Embedded Language, in order; each part picks one of them (ADR-0015)
+---@field keep_indents_on_empty_lines boolean the value of the Option that its spec names, false with none
 
 --- Why an Embedded Language cannot format its part. A nil `message` is
 --- silent: the Registry has already warned.
@@ -42,11 +43,14 @@ function M.new(deps)
         values[used] = deps.code_style.values(used)
         uses[used] = registry.load(used, 'exports')
       end
+      local keep_key = spec.keep_indents_on_empty_lines
       cache[id] = {
         id = id,
         formatter = registry.load(id, 'formatter') --[[@as codestyle.Formatter]],
         values = values,
         uses = uses,
+        keep_indents_on_empty_lines = keep_key ~= nil
+          and vim.tbl_get(values, unpack(vim.split(keep_key, '.', { plain = true }))) == true,
       }
     end
     return cache[id]

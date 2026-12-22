@@ -96,6 +96,31 @@ T['graft']["each line's whitespace uses the indent and tab Options of its first 
   })
 end
 
+for _, row in ipairs({
+  { name = "the embedded language's own Option", embedded = true, body = '  f()', expected = { '  ', '' } },
+  { name = "the host's Option for its own blank lines", host = true, body = '  f()', expected = { '', '    ' } },
+  {
+    name = "the host's Option everywhere with its override flag",
+    host = true,
+    override = true,
+    body = '    f()',
+    expected = { '    ', '    ' },
+  },
+}) do
+  T['graft']['blank lines get their indent by ' .. row.name] = function()
+    local languages = {
+      lua = { indent = { size = 2, keep_on_empty_lines = row.embedded } },
+      markdown = { indent = { keep_on_empty_lines = row.host, same_in_whole_file = row.override } },
+    }
+    local expected =
+      { '```lua', 'do', row.expected[1], row.body, 'end', '```', '', '- a', row.expected[2], '    b', '' }
+    local lines = { '```lua', 'do', '', 'f()', 'end', '```', '', '- a', '', '  b', '' }
+
+    expect.equality(format(languages, 'markdown', lines), expected)
+    expect.equality(format(languages, 'markdown', expected), expected)
+  end
+end
+
 T['graft']["an Embed Point with parser_key uses that key of the embedded spec's parsers"] = function()
   local lines = { '```lua parser=broken', '   x=1', '```', '```lua parser=broken', 'y=2', '```', '' }
 

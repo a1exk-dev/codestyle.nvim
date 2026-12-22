@@ -54,7 +54,8 @@
 ---@field options codestyle.OptionSpec[]
 ---@field migrations? codestyle.Migration[] renames of keys and choice ids, in the order they were made
 --- The key of the boolean Option that is PhpStorm's "Keep indents on empty lines", if the
---- language has one. `:checkhealth codestyle` warns when editorconfig's trim would strip those indents.
+--- language has one. The layout gives blank lines the indent of the next line when it is on, and
+--- empties them otherwise (ADR-0018). `:checkhealth codestyle` warns when editorconfig's trim would strip those indents.
 ---@field keep_indents_on_empty_lines? string
 --- True when the line of a formatter on-marker belongs to the marker region, so it keeps its
 --- column, as in HTML, XML and JSON (ADR-0018). By default that line is formatted.
@@ -188,6 +189,7 @@
 ---@field fields? string[] field names
 --- The Spacing of the Gap between two adjacent children of `parent`, or nil to
 --- leave the Gap to the next rule. The first rule that gives a Spacing wins.
+--- Its line break can depend on `parent`: see `depends_on_parent` of `codestyle.Spacing`.
 --- `require('codestyle.spacing_builder')` writes such rules.
 ---@field spacing? fun(parent: codestyle.Block, left: codestyle.Block, right: codestyle.Block, values: codestyle.Values): codestyle.Spacing?
 --- The Indent of a child that the template merge puts under `parent`, also a
