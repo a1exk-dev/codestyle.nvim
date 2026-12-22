@@ -70,11 +70,15 @@ local MAX_ONE_LINE_WIDTH = 1000
 ---@field keep boolean the Gap before the leaf keeps its text
 ---@field spaces integer the spaces of the Gap before the leaf, when it has no line feed
 
---- The leaves of the tree in text order, and the indexes of each Block's first and last leaf.
+--- The leaves of the tree in text order, the indexes of each Block's first and
+--- last leaf, and the parent of each Block.
 ---@param root codestyle.Block
----@return codestyle.Leaf[], table<codestyle.Block, integer>, table<codestyle.Block, integer>
+---@return codestyle.Leaf[] leaves
+---@return table<codestyle.Block, integer> first_leaf
+---@return table<codestyle.Block, integer> last_leaf
+---@return table<codestyle.Block, codestyle.Block> parent_of
 local function collect(root)
-  local leaves, first_leaf, last_leaf = {}, {}, {}
+  local leaves, first_leaf, last_leaf, parent_of = {}, {}, {}, {}
 
   ---@param block codestyle.Block
   ---@param owner? codestyle.Block
@@ -89,6 +93,7 @@ local function collect(root)
       return
     end
     for index, child in ipairs(block.children) do
+      parent_of[child] = block
       if index == 1 then
         walk(child, owner, left, chain)
       else
@@ -99,7 +104,7 @@ local function collect(root)
   end
 
   walk(root, nil, nil, {})
-  return leaves, first_leaf, last_leaf
+  return leaves, first_leaf, last_leaf, parent_of
 end
 
 --- The display width of text that starts at column 0.
@@ -156,7 +161,7 @@ end
 ---@param options codestyle.LayoutOptions
 ---@return codestyle.Edit[]
 function M.edits(root, lines, options)
-  local leaves, first_leaf, last_leaf = collect(root)
+  local leaves, first_leaf, last_leaf, parent_of = collect(root)
 
   ---@param leaf codestyle.Leaf
   ---@return integer start_row, integer start_col, integer end_row, integer end_col
@@ -255,6 +260,7 @@ function M.edits(root, lines, options)
 
   -- What does not change between passes.
   local first_member = {} ---@type table<codestyle.Wrap, integer>
+  local first_aligned = {} ---@type table<codestyle.Alignment, integer>
   local dependents = {} ---@type integer[] leaves whose Gap depends on its parent
   for index, leaf in ipairs(leaves) do
     local start_row, start_col = range(leaf)
@@ -294,6 +300,9 @@ function M.edits(root, lines, options)
         end
       end
       leaf.alignment = leaf.alignment or block.alignment
+      if block.alignment then
+        first_aligned[block.alignment] = first_aligned[block.alignment] or index
+      end
     end
   end
 
@@ -353,28 +362,137 @@ function M.edits(root, lines, options)
   ---@return codestyle.Place[]?, table<codestyle.Alignment, integer>
   local function pass()
     local places = {} ---@type codestyle.Place[]
-    local line_indent = {} ---@type table<integer, integer>
     local line, col, line_first = 0, 0, 1
     local aligned_line = {} ---@type table<codestyle.Alignment, integer>
     local first_col = {} ---@type table<codestyle.Alignment, integer>
     local widest = {} ---@type table<codestyle.Alignment, integer>
+    -- The Blocks whose column contains the Indent of a first child, so their
+    -- other children count from a Block above (IntelliJ's
+    -- `CAN_USE_FIRST_CHILD_INDENT_AS_BLOCK_INDENT`, inverted).
+    local indented_first = {} ---@type table<codestyle.Block, true>
+
+    local starts = {} ---@type table<integer, boolean> the leaves that start a line
+
+    ---@param block codestyle.Block
+    ---@return boolean
+    local function starts_line_at(block)
+      return starts[first_leaf[block]]
+    end
+
+    --- IntelliJ's `indentAlreadyUsedBefore`: a child of `parent` before `child`
+    --- starts a line.
+    ---@param parent codestyle.Block
+    ---@param child codestyle.Block
+    ---@return boolean
+    local function used_before(parent, child)
+      for _, sibling in ipairs(parent.children) do
+        if sibling == child then
+          return false
+        elseif starts_line_at(sibling) then
+          return true
+        end
+      end
+      return false
+    end
+
+    --- IntelliJ's `createAlignmentIndent`: the leaf whose column a child counts
+    --- from when `parent` is aligned, the first leaf of the group; nil when that
+    --- leaf is before `parent` on the same line.
+    ---@param parent codestyle.Block
+    ---@param child codestyle.Block
+    ---@return integer?
+    local function alignment_anchor(parent, child)
+      local first = first_leaf[parent]
+      local block = parent ---@type codestyle.Block?
+      while block and not block.alignment do
+        local above = parent_of[block]
+        block = above and first_leaf[above] == first and above or nil
+      end
+      local alignment = block and block.alignment
+      if not alignment or alignment == child.alignment then
+        return nil
+      end
+      local anchor = first_aligned[alignment]
+      if anchor == first then
+        return anchor
+      end
+      for between = anchor + 1, first - 1 do
+        if starts[between] then
+          return anchor
+        end
+      end
+      return nil
+    end
+
+    --- The column of the line that leaf `index` starts: a port of IntelliJ's
+    --- `AbstractBlockWrapper.getChildOffset`. It adds the Indent of each Block
+    --- that starts a line to the column of the nearest parent that starts an
+    --- earlier line. A Block in the middle of a line adds its Indent only when
+    --- a sibling before it already used it.
+    ---@param index integer
+    ---@return integer column
+    ---@return integer? source the leaf whose column the line counts from
+    local function line_column(index)
+      local column = 0
+      local block = leaves[index].block
+      local parent = parent_of[block]
+      while parent do
+        local block_starts, parent_starts = starts_line_at(block), starts_line_at(parent)
+        if block_starts or (not parent_starts and used_before(parent, block)) then
+          column = column + indent_columns(block.indent, options.indent(block))
+        end
+        local above = parent_of[parent]
+        if first_leaf[parent] ~= index and not (parent_starts and above and indented_first[parent]) then
+          local source = block_starts and alignment_anchor(parent, block) or parent_starts and first_leaf[parent]
+          if source then
+            return column + places[source].col, source
+          end
+        end
+        block, parent = parent, above
+      end
+      return column
+    end
+
+    -- The leaf whose column the line of each leaf counts from.
+    local sources = {} ---@type table<integer, integer>
+    local line_source ---@type integer?
+    local line_starts = {} ---@type table<integer, integer> the first leaf on the line of each leaf
+
+    --- Whether the column of a leaf counts from a member of the group. Such a
+    --- leaf must not shift the group, because each shift would move it again.
+    ---@param index integer
+    ---@param alignment codestyle.Alignment
+    ---@return boolean
+    local function counts_from(index, alignment)
+      local source = sources[index]
+      while source do
+        -- A leaf that moves its inner lines counts from each leaf before it on its line.
+        local first = leaves[source].block.move_inner_lines and line_starts[source] or source
+        for member = first, source do
+          if leaves[member].alignment == alignment then
+            return true
+          end
+        end
+        source = sources[source]
+      end
+      return false
+    end
 
     for index, leaf in ipairs(leaves) do
       local start_row, start_col, end_row = range(leaf)
       local line_feeds = index == 1 and start_row or line_feeds_of(index, leaf)
       local starts_line = index == 1 or line_feeds > 0
+      starts[index] = starts_line
       local gap_start, keep, fixed = col, false, false
       if starts_line then
         line = line + line_feeds
         line_first = index
+        line_source = nil
         fixed = leaf.fixed_indent
         if fixed then
           col = width(lines[start_row + 1]:sub(1, start_col), options.indent(leaf.block).tab_size)
         else
-          col = leaf.owner and line_indent[places[first_leaf[leaf.owner]].line] or 0
-          for _, block in ipairs(leaf.chain) do
-            col = col + indent_columns(block.indent, options.indent(block))
-          end
+          col, line_source = line_column(index)
         end
       else
         local spaces
@@ -383,10 +501,16 @@ function M.edits(root, lines, options)
         col = col + spaces
       end
 
+      sources[index] = line_source
+      -- After a leaf on 2 or more lines, `line_first` is that leaf.
+      line_starts[index] = line_first
+
       local alignment = leaf.alignment
       if alignment and aligned_line[alignment] ~= line then
         aligned_line[alignment] = line
-        widest[alignment] = math.max(widest[alignment] or 0, col)
+        if not counts_from(index, alignment) then
+          widest[alignment] = math.max(widest[alignment] or 0, col)
+        end
         local target = anchors[alignment] or first_col[alignment]
         if not target then
           first_col[alignment] = col
@@ -396,16 +520,22 @@ function M.edits(root, lines, options)
         end
       end
 
-      if starts_line then
-        line_indent[line] = col
+      if starts_line and not (alignment and first_aligned[alignment] < index) then
+        for depth = #leaf.chain, 2, -1 do
+          local block, parent = leaf.chain[depth], leaf.chain[depth - 1]
+          if indented_first[block] or indent_columns(block.indent, options.indent(block)) ~= 0 then
+            indented_first[parent] = true
+          end
+        end
       end
       places[index] = { line_feeds = line_feeds, col = col, line = line, keep = keep, spaces = col - gap_start }
 
       col = column_after(leaf, col, shift_of(index, leaf, col, line_feeds))
       if start_row ~= end_row then
         line = line + end_row - start_row
-        line_indent[line] = line_indent[places[index].line]
         line_first = index
+        -- The text after moved inner lines counts from the leaf that moves them.
+        line_source = leaf.block.move_inner_lines and index or nil
       end
 
       if wrapping and col > options.right_margin(leaf.block) and start_row == end_row then
