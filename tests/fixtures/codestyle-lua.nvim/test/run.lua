@@ -1,4 +1,4 @@
--- The test entry of the fake plugin, as in a Language Plugin repo (ADR-0013):
+-- The test entry of the fake plugin, as in a Language Plugin repo (home ADR-0003):
 --
 --   nvim --headless -u tests/minimal_init.lua -l tests/fixtures/codestyle-lua.nvim/test/run.lua
 --
@@ -10,7 +10,6 @@ vim.opt.runtimepath:append(plugin)
 
 require('codestyle.testing').main({
   language = 'lua',
-  corpus_dir = plugin .. '/test/corpus',
   cases_dir = plugin .. '/test/cases',
   expected_failures = dofile(plugin .. '/test/expected_failures.lua'),
 })

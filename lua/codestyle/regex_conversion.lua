@@ -6,8 +6,7 @@
 -- escapes, character classes, quantifiers, groups, alternation, and `(?i)` at
 -- the start) and reports anything else as "cannot convert". The PHP map
 -- settles the edge cases and records them in ADR-0011. A test pins this
--- subset, so each change shows as a diff. The Scheme XML import and
--- `codestyle.testing` both use it.
+-- subset, so each change shows as a diff. The Scheme XML import uses it.
 
 local M = {}
 

@@ -22,8 +22,8 @@
 ---@field item? 'integer'|'string' the type of each item of a `list`
 ---@field inherit? string a `general` key, such as `hard_wrap_at`, whose value the Option takes when it has none stored (ADR-0018)
 ---@field requires? codestyle.Requirement the value of another Option of the language that this Option needs; the Menu dims it otherwise
---- Why the plugin's output for this Option does not match all of its Behaviour
---- Records (ADR-0013). The Menu marks a Flagged Option.
+--- Why the plugin's output for this Option differs from PhpStorm's. The Menu
+--- marks a Flagged Option. `codestyle.testing` ignores the flag (home ADR-0011).
 ---@field flagged? string
 
 --- A dependency of an Option on another Option of the same language: the

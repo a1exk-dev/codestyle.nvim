@@ -31,7 +31,7 @@ return {
       type = 'boolean',
       default = false,
       label = 'Use double quotes',
-      -- A Flagged Option (ADR-0013): the Menu marks it.
+      -- A Flagged Option: only the Menu reads the flag (home ADR-0011).
       flagged = 'escaped quotes differ from PhpStorm',
     },
     { key = 'indent.keep_on_empty_lines', type = 'boolean', default = false, label = 'Keep indents on empty lines' },

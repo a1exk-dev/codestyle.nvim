@@ -1,6 +1,6 @@
 # Scheme XML import replaces the Draft through Core-resolved field addresses
 
-A Scheme XML import writes into the Draft of the Code Style that is being edited, as one undo step, and nothing reaches the file until the user saves. Unlike a Preset (ADR-0006), the import replaces: `general` and every installed language are reset to their defaults, and then the XML values are applied. PhpStorm writes only non-default values, so an absent field means "default", and only a replace formats exactly like the IDE. The Core reads the XML with its own strict Lua reader and resolves each field address that a Language Plugin's `scheme` module names. So the plugins share one mapping that the import and the golden tests both use ("How is Scheme XML imported into a Code Style?", #17).
+A Scheme XML import writes into the Draft of the Code Style that is being edited, as one undo step, and nothing reaches the file until the user saves. Unlike a Preset (ADR-0006), the import replaces: `general` and every installed language are reset to their defaults, and then the XML values are applied. PhpStorm writes only non-default values, so an absent field means "default", and only a replace formats exactly like the IDE. The Core reads the XML with its own strict Lua reader and resolves each field address that a Language Plugin's `scheme` module names. So the plugins share one mapping (the golden tests that also used it are gone: [home ADR-0011](https://github.com/a1exk-dev/codestyle-home/blob/main/docs/adr/0011-no-public-repo-keeps-the-research-corpus.md)) ("How is Scheme XML imported into a Code Style?", #17).
 
 ## Considered Options
 
@@ -33,7 +33,7 @@ A Scheme XML import writes into the Draft of the Code Style that is being edited
 - **Value conversion:** the Core converts by Option type. `true`/`false` becomes a boolean, a number an integer, and comma-separated text a list. A choice uses the entry's `values` map from PhpStorm's int or enum name to a choice id. Joins of several fields use `from(fields)` (ADR-0007).
 - **Defaults:** an absent field, or the inherit value `-1`, leaves the Option at its default, which already inherits `general` (ADR-0003).
 - **`general`:** the Core owns the mapping of `general` (`root:` and `other_indent:`).
-- **No PhpStorm legacy migrations:** an old or renamed field counts as unknown, and `version` attributes are ignored. `codestyle.testing` translates the Research Corpus's `scheme_xml_location` into these addresses.
+- **No PhpStorm legacy migrations:** an old or renamed field counts as unknown, and `version` attributes are ignored.
 - **Languages with no installed plugin:** their fields are skipped, including those of the languages left out of v1 (ADR-0009). To get them, the user installs the plugin and imports again. The values of such a language that are already stored stay as they are (ADR-0001), and the report says that they were not updated.
 - **Arrangement:** the Core converts each language's `<arrangement>` element through the token map in that plugin's spec, and it lists what it cannot import in the report (ADR-0011). A language whose XML has no `<arrangement>` gets the default Arrangement.
 - **The report:** one `vim.notify` line gives the totals. `R` in the Menu opens the full report in a scratch buffer. For each language, it lists:

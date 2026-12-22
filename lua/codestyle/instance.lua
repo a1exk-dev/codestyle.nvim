@@ -1,13 +1,13 @@
 -- The composition root. `new` wires the Core's shared modules, and both the
 -- editor instance (`get`) and `codestyle.testing` build through it, so they
--- run the same Format Run, Presets and Scheme XML import. Wiring loads no
--- Language Plugin: the Registry discovers them on first use.
+-- run the same Format Run. Wiring loads no Language Plugin: the Registry
+-- discovers them on first use.
 
 local M = {}
 
 --- The Core's shared modules, wired together. The Draft (#50 module 10),
 --- Presets (module 11) and the Scheme XML import (module 12) are its public
---- seams; the Menu and `codestyle.testing` use them from here.
+--- seams; the Menu uses them from here.
 ---@class codestyle.Services
 ---@field notices codestyle.Notices
 ---@field setup codestyle.SetupStore the user's choices from `setup{}`
@@ -18,7 +18,6 @@ local M = {}
 ---@field format_api codestyle.FormatApi
 ---@field draft fun(scope: codestyle.Scope, root?: string): codestyle.Draft?, codestyle.BrokenFile? opens a Draft of the scope's saved Code Style
 ---@field presets codestyle.Presets
----@field importer codestyle.SchemeImporter the pure Scheme XML importer
 ---@field scheme_xml codestyle.SchemeXml the Scheme XML import into a Draft (ADR-0010)
 
 --- Wires the shared modules. Every message goes to `notify` with the
@@ -36,7 +35,6 @@ function M.new(opts)
   })
   local store = require('codestyle.store').new({ notices = notices, registry = registry })
   local format_run = require('codestyle.format_run').new({ registry = registry })
-  local importer = require('codestyle.scheme_xml.importer').new({ registry = registry })
   ---@type codestyle.Services
   return {
     notices = notices,
@@ -55,8 +53,10 @@ function M.new(opts)
       return require('codestyle.draft').new({ store = store, registry = registry, scope = scope, root = root })
     end,
     presets = require('codestyle.presets').new({ registry = registry, setup = setup.get, notices = notices }),
-    importer = importer,
-    scheme_xml = require('codestyle.scheme_xml').new({ importer = importer, notices = notices }),
+    scheme_xml = require('codestyle.scheme_xml').new({
+      importer = require('codestyle.scheme_xml.importer').new({ registry = registry }),
+      notices = notices,
+    }),
   }
 end
 

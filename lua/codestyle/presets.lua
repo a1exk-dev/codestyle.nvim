@@ -21,7 +21,6 @@ local tree = require('codestyle.tree')
 
 ---@class codestyle.Presets
 ---@field list fun(id: string): codestyle.PresetItem[] the plugin's Presets in the spec's order, then the user's
----@field to_patch fun(preset: codestyle.Preset): codestyle.Patch, codestyle.SkippedValue[]
 ---@field apply fun(draft: codestyle.Draft, preset: codestyle.PresetItem): codestyle.SkippedValue[] one Draft step, and one notice that lists what was skipped
 
 local M = {}
@@ -128,7 +127,6 @@ function M.new(deps)
       end
       return items
     end,
-    to_patch = to_patch,
     apply = function(draft, preset)
       local patch, skipped = to_patch(preset)
       draft.apply(patch)

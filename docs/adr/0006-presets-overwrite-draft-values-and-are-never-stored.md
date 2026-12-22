@@ -16,4 +16,4 @@ A Preset is data: a name, the language whose "Set from…" list shows it, and Op
 - "Set from…" lists the Language Plugin's Presets first, then the user's Presets marked "(user)". A name that appears twice hides neither Preset.
 - The Draft gets undo and redo (`u` and `<C-r>`), and a Preset is one step. The history lasts until save, Discard or close. This adds to the keys of ADR-0004.
 - Presets set Options only, never Arrangement rules. None of PhpStorm's 22 Presets change Arrangement.
-- Each first-party Preset has a golden test. Its `scheme_xml_diff` in the Research Corpus (`data/presets.json`), mapped through the Language Plugin's field → Option mapping, must equal the Preset. The fields of Options that v1 leaves out are listed as skipped.
+- No test compares a first-party Preset with its `scheme_xml_diff` in the Research Corpus. The golden test that this ADR first decided is gone (amended by [home ADR-0011](https://github.com/a1exk-dev/codestyle-home/blob/main/docs/adr/0011-no-public-repo-keeps-the-research-corpus.md)).
