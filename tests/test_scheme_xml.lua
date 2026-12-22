@@ -363,6 +363,24 @@ T['importer']['converts <arrangement> through the phpstorm map'] = function()
   })
 end
 
+T['importer']['an empty rule is an object in the saved file'] = function()
+  open_draft()
+  assert(import({
+    path = write_xml(scheme({
+      '  <codeStyleSettings language="Lua">',
+      '    <arrangement><rules><section><rule><match/></rule></section></rules></arrangement>',
+      '  </codeStyleSettings>',
+    })),
+  }))
+
+  expect.equality(child.lua_get('_G.draft.save()'), true)
+
+  local file = assert(io.open(child.paths.config .. '/codestyle.json'))
+  local slots = vim.json.decode(file:read('*a')).languages.lua.arrangement.slots
+  file:close()
+  expect.equality(vim.json.encode(slots), '[[{}]]')
+end
+
 T['importer']['a language with no <arrangement> gets the default'] = function()
   child:write_global({ version = 1, languages = { lua = { arrangement = { enabled = false } } } })
   open_draft()

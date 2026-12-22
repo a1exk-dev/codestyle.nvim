@@ -156,6 +156,206 @@ T['cases']['a case whose output differs fails'] = function()
   expect.equality(result(report, 'case/wrong').message, 'the output differs:\n@@ -1 +1 @@\n-x = 1\n+x=1\n')
 end
 
+T['import cases'] = MiniTest.new_set()
+
+--- Runs one import case, `case/scheme_import`, next to what `opts` of `run` gives.
+---@param xml string[] the lines inside `<code_scheme>`
+---@param codestyle? table the stored values that the import must give; nil writes no `codestyle.json`
+---@param opts? table
+---@return table report
+local function run_import(xml, codestyle, opts)
+  local dir = child.paths.root .. '/cases'
+  child:write_file(
+    dir .. '/scheme_import/scheme.xml',
+    '<code_scheme name="Project">\n' .. table.concat(xml, '\n') .. '\n</code_scheme>\n'
+  )
+  if codestyle then
+    child:write_file(dir .. '/scheme_import/codestyle.json', codestyle)
+  end
+  return run(vim.tbl_extend('force', { cases_dir = dir }, opts or {}))
+end
+
+for _, row in ipairs({
+  {
+    name = 'an import that gives the stored values passes',
+    xml = {
+      '<LuaCodeStyleSettings><option name="KNOWN_GLOBALS" value="vim,jit"/></LuaCodeStyleSettings>',
+      '<codeStyleSettings language="Lua">',
+      '  <option name="SPACE_AROUND_ASSIGNMENT_OPERATORS" value="true"/>',
+      '  <option name="CALL_PARAMETERS_WRAP" value="2"/>',
+      '  <indentOptions><option name="INDENT_SIZE" value="2"/></indentOptions>',
+      '  <arrangement><rules><section><rule><match><METHOD>true</METHOD></match></rule></section></rules></arrangement>',
+      '</codeStyleSettings>',
+    },
+    codestyle = {
+      spaces = { around_assignment = true },
+      wrap = { call_arguments = 'chop_down' },
+      indent = { size = 2 },
+      names = { globals = { 'vim', 'jit' } },
+      arrangement = { slots = { { { is = { 'method' } } } } },
+    },
+  },
+  {
+    name = 'a field of left_out is correct',
+    xml = { '<LuaCodeStyleSettings><option name="SPACE_BEFORE_SEMICOLON" value="true"/></LuaCodeStyleSettings>' },
+    codestyle = {},
+  },
+}) do
+  T['import cases'][row.name] = function()
+    -- The user's own Code Style must not reach the case.
+    child:write_global({ version = 1, languages = { lua = { indent = { size = 7 } } } })
+
+    local report = run_import(row.xml, row.codestyle)
+
+    expect.equality(report.results, { { id = 'case/scheme_import', verdict = 'pass' } })
+    expect.equality(report.notices, {})
+    expect.equality(report.ok, true)
+  end
+end
+
+for _, row in ipairs({
+  {
+    name = 'values that differ fail, each key with both values',
+    xml = {
+      '<LuaCodeStyleSettings><option name="KNOWN_GLOBALS" value="vim,jit"/></LuaCodeStyleSettings>',
+      '<codeStyleSettings language="Lua">',
+      '  <option name="SPACE_AROUND_ASSIGNMENT_OPERATORS" value="true"/>',
+      '  <indentOptions><option name="INDENT_SIZE" value="2"/></indentOptions>',
+      '</codeStyleSettings>',
+    },
+    codestyle = {
+      indent = { size = 3 },
+      names = { globals = { 'vim' } },
+      spaces = { around_assignment = true },
+      wrap = { call_arguments = 'chop_down' },
+    },
+    problems = {
+      'indent.size: expected 3, got 2',
+      'names.globals: expected [ "vim" ], got [ "vim", "jit" ]',
+      'wrap.call_arguments: expected "chop_down", got no value',
+    },
+  },
+  {
+    name = 'a value that codestyle.json does not have fails',
+    xml = {
+      '<codeStyleSettings language="Lua">',
+      '  <option name="SPACE_AROUND_ASSIGNMENT_OPERATORS" value="true"/>',
+      '</codeStyleSettings>',
+    },
+    codestyle = {},
+    problems = { 'spaces.around_assignment: expected no value, got true' },
+  },
+  {
+    name = 'objects and lists that differ show as JSON with sorted keys',
+    xml = {
+      '<codeStyleSettings language="Lua"><arrangement>',
+      '  <groups/>',
+      '  <rules>',
+      '    <rule><match><AND><METHOD>true</METHOD><PRIVATE>false</PRIVATE></AND></match><order>BY_NAME</order></rule>',
+      '    <rule><match/></rule>',
+      '  </rules>',
+      '</arrangement></codeStyleSettings>',
+    },
+    codestyle = {},
+    problems = {
+      'arrangement.keep_together: expected no value, got []',
+      'arrangement.slots: expected no value, got '
+        .. '[ [ { "is": [ "method" ], "is_not": [ "private" ], "order": "by_name" } ], [ {} ] ]',
+    },
+  },
+  {
+    name = 'an empty object that differs shows as {}',
+    xml = { '<codeStyleSettings language="Lua"><arrangement/></codeStyleSettings>' },
+    codestyle = {},
+    problems = { 'arrangement: expected no value, got {}' },
+  },
+  {
+    name = 'a field that no Option reads fails',
+    xml = { '<codeStyleSettings language="Lua"><option name="NO_SUCH_FIELD" value="1"/></codeStyleSettings>' },
+    codestyle = {},
+    problems = { 'lua: unknown field common:NO_SUCH_FIELD' },
+  },
+  {
+    name = 'an unknown field outside the blocks of the language fails',
+    xml = { '<option name="NO_SUCH_FIELD" value="1"/>' },
+    codestyle = {},
+    problems = { 'general: unknown field root:NO_SUCH_FIELD' },
+  },
+  {
+    name = 'an invalid value fails',
+    xml = {
+      '<codeStyleSettings language="Lua">',
+      '  <indentOptions><option name="INDENT_SIZE" value="wide"/></indentOptions>',
+      '</codeStyleSettings>',
+    },
+    codestyle = {},
+    problems = { 'lua: invalid value of indent:INDENT_SIZE for indent.size: expected an integer, got wide' },
+  },
+  {
+    name = 'a part that the import cannot convert fails',
+    xml = {
+      '<codeStyleSettings language="Lua">',
+      '  <arrangement><groups><group><type>NO_SUCH_KIND</type></group></groups></arrangement>',
+      '</codeStyleSettings>',
+    },
+    codestyle = { arrangement = { keep_together = {} } },
+    problems = {
+      'lua: cannot convert arrangement: Keep-Together NO_SUCH_KIND: unknown Keep-Together kind',
+    },
+  },
+}) do
+  T['import cases'][row.name] = function()
+    local report = run_import(row.xml, row.codestyle)
+
+    local imported = result(report, 'case/scheme_import')
+    expect.equality(imported.verdict, 'fail')
+    expect.equality(imported.message, 'the import of scheme.xml is wrong:\n' .. table.concat(row.problems, '\n'))
+    expect.equality(report.ok, false)
+  end
+end
+
+T['import cases']['a language with no scheme module fails'] = function()
+  local report = run_import({}, {}, { language = 'stateful' })
+
+  expect.equality(report.results, {
+    {
+      id = 'case/scheme_import',
+      verdict = 'fail',
+      message = 'the Language Plugin has no `scheme` module, so it imports nothing',
+    },
+  })
+end
+
+T['import cases']['a case with no codestyle.json fails'] = function()
+  local report = run_import({}, nil)
+
+  expect.equality(report.results, {
+    { id = 'case/scheme_import', verdict = 'fail', message = 'the case has no codestyle.json' },
+  })
+end
+
+T['import cases']['a scheme.xml that is not well-formed fails with its line'] = function()
+  local report = run_import({ '<option name="A"' }, {})
+
+  local message = result(report, 'case/scheme_import').message
+  expect.equality(message:find('^the import failed: .*/scheme_import/scheme%.xml:%d+: .*; nothing was imported$'), 1)
+  expect.equality(report.notices, {})
+end
+
+T['import cases']['run next to format cases, and expected_failures can list them'] = function()
+  temp_cases({ unchanged = { codestyle = {}, input = 'x=1\n', output = 'x=1\n' } })
+
+  local report = run_import(
+    {},
+    { indent = { size = 2 } },
+    { expected_failures = { ['case/scheme_import'] = 'no indent yet' } }
+  )
+
+  expect.equality(verdict(report, 'case/unchanged'), 'pass')
+  expect.equality(verdict(report, 'case/scheme_import'), 'expected_failure')
+  expect.equality(report.ok, true)
+end
+
 T['run twice'] = MiniTest.new_set()
 
 T['run twice']['a plugin that keeps state between calls fails'] = function()

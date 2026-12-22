@@ -6,9 +6,17 @@
 
 - **Breaking:** Judge the cases of a Flagged Option in `codestyle.testing` as all others: the run ignores `flagged`, and only `expected_failures` permits a failure ([#146](https://github.com/a1exk-dev/codestyle.nvim/pull/146)) (Aliaksandr Katkou)
 
+### Added
+
+- Add import cases to `codestyle.testing`: a case folder with a hand-written `scheme.xml` checks the `scheme` module of a Language Plugin ([#147](https://github.com/a1exk-dev/codestyle.nvim/pull/147)) (Aliaksandr Katkou)
+
 ### Removed
 
 - **Breaking:** Remove `corpus_dir` from `codestyle.testing`, with its checks of Behaviour Records, Arrangement cases and Presets, and its `skip` verdict ([#146](https://github.com/a1exk-dev/codestyle.nvim/pull/146)) (Aliaksandr Katkou)
+
+### Fixed
+
+- Save an imported Arrangement rule with no conditions as `{}`, not as `[]` ([#147](https://github.com/a1exk-dev/codestyle.nvim/pull/147)) (Aliaksandr Katkou)
 
 ## [0.2.0] - 2026-11-18
 
