@@ -1,6 +1,8 @@
 -- The Engine's layout of one language (ADR-0002, ADR-0007): Spacing through
 -- `SpacingBuilder`, Indent, continuation indent, Wrap and Alignment, on the
--- fake `lua` and `luabody` plugins, through real buffers.
+-- fake `lua` and `luabody` plugins, a Spacing that joins line breaks on the fake `joins`
+-- plugin, and the line breaks that depend on a container on the fake `tables`
+-- plugin, through real buffers.
 
 local H = dofile('tests/helpers.lua')
 local expect = MiniTest.expect
@@ -10,7 +12,16 @@ local child = H.new_child()
 local T = MiniTest.new_set({
   hooks = {
     pre_case = function()
-      child:setup({ plugins = { 'codestyle-lua.nvim', 'codestyle-luabody.nvim' } })
+      child:setup({
+        plugins = {
+          'codestyle-lua.nvim',
+          'codestyle-luabody.nvim',
+          'codestyle-joins.nvim',
+          'codestyle-tables.nvim',
+          'codestyle-luanext.nvim',
+          'codestyle-markdown.nvim',
+        },
+      })
     end,
     post_case = function()
       child:teardown()
@@ -48,6 +59,69 @@ T['Spacing']['blank lines are kept up to their Option'] = function()
 
   expect.equality(format({}, lines), { 'x=1', '', '', 'y=2', '', 'z=3' })
   expect.equality(format({ blank_lines = { keep_in_code = 0 } }, lines), { 'x=1', 'y=2', 'z=3' })
+end
+
+for _, row in ipairs({
+  {
+    name = 'keeps its blank lines',
+    gap = { keep_blank_lines = 2 },
+    lines = { 't={1,', '', '2}' },
+    expected = { 't={1,', '', '2}' },
+  },
+  {
+    name = 'keeps no more blank lines than keep_blank_lines',
+    gap = { keep_blank_lines = 1 },
+    lines = { 't={1,', '', '', '', '2}' },
+    expected = { 't={1,', '', '2}' },
+  },
+  {
+    name = 'gets min_line_feeds when that is more than its blank lines',
+    gap = { keep_blank_lines = 1, min_line_feeds = 3 },
+    lines = { 't={1,', '', '2}' },
+    expected = { 't={1,', '', '', '2}' },
+  },
+  {
+    name = 'joins one line break',
+    gap = { keep_blank_lines = 1 },
+    lines = { 't={1,', '2}' },
+    expected = { 't={1, 2}' },
+  },
+  {
+    name = 'gets min_line_feeds for one line break',
+    gap = { keep_blank_lines = 2, min_line_feeds = 2 },
+    lines = { 't={1,', '2}' },
+    expected = { 't={1,', '', '2}' },
+  },
+  {
+    name = 'joins blank lines when keep_blank_lines is 0',
+    gap = { keep_blank_lines = 0 },
+    lines = { 't={1,', '', '', '2}' },
+    expected = { 't={1, 2}' },
+  },
+  {
+    name = 'joins blank lines down to min_line_feeds when keep_blank_lines is 0',
+    gap = { keep_blank_lines = 0, min_line_feeds = 1 },
+    lines = { 't={1,', '', '', '2}' },
+    expected = { 't={1,', '2}' },
+  },
+  {
+    name = 'joins blank lines when keep_blank_lines is nil',
+    gap = { min_line_feeds = 0 },
+    lines = { 't={1,', '', '', '2}' },
+    expected = { 't={1, 2}' },
+  },
+}) do
+  T['Spacing']['a Gap with keep_line_breaks = false ' .. row.name] = function()
+    child:write_global({ version = 1, languages = { joins = { gap = row.gap } } })
+    local buf = child:open_buffer({ filetype = 'joins', lines = row.lines })
+
+    child:format({ buf = buf })
+    expect.equality(child:lines(buf), row.expected)
+
+    child:format({ buf = buf })
+    expect.equality(child:lines(buf), row.expected)
+    expect.equality(child:notices(), {})
+  end
 end
 
 T['Indent'] = MiniTest.new_set()
@@ -219,6 +293,97 @@ T['Wrap']['a line that fits is not wrapped, and kept line breaks stay'] = functi
   expect.equality(format({ wrap = { call_arguments = 'chop_down', hard_wrap_at = 20 } }, lines), lines)
 end
 
+T['Dependent line break'] = MiniTest.new_set()
+
+for _, row in ipairs({
+  {
+    name = 'a kept line break in the container adds the breaks at its ends',
+    lines = { 'x = {a,', 'b}' },
+    expected = { 'x = {', '    a,', '    b', '}' },
+  },
+  {
+    name = 'a wrap if long adds them, and the items then fill the new lines',
+    wrap = { items = 'if_long' },
+    lines = { 'x = {aaaa, bbbb, cccc}' },
+    expected = { 'x = {', '    aaaa, bbbb, cccc', '}' },
+  },
+  {
+    name = 'a chop down if long adds them',
+    wrap = { items = 'chop_down' },
+    lines = { 'x = {aaaa, bbbb, cccc}' },
+    expected = { 'x = {', '    aaaa,', '    bbbb,', '    cccc', '}' },
+  },
+  {
+    name = 'the breaks from the text come before a chop down if long',
+    wrap = { items = 'chop_down' },
+    lines = { 'x = {aaaa, bbbb, ccc,', 'd}' },
+    expected = { 'x = {', '    aaaa, bbbb, ccc,', '    d', '}' },
+  },
+  {
+    name = 'a break in a nested container counts for each container around it, not for its siblings',
+    lines = { 'x = {{a}, {b,', 'c}}' },
+    expected = { 'x = {', '    {a}, {', '        b,', '        c', '    }', '}' },
+  },
+  {
+    name = 'a wrap in a nested container counts for the container around it',
+    wrap = { items = 'if_long' },
+    lines = { 'x = {{aaaaaa, bbbbbb, cccc}}' },
+    expected = { 'x = {', '    {', '        aaaaaa,', '        bbbbbb, cccc', '    }', '}' },
+  },
+  {
+    name = 'a Block on 2 lines counts',
+    lines = { 'x = {--[[a', ']] b}' },
+    expected = { 'x = {', '    --[[a', ']] b', '}' },
+  },
+  {
+    name = 'a container on one line gets the spaces only',
+    spaces = { within_braces = true },
+    lines = { 'x = {a,b}' },
+    expected = { 'x = { a, b }' },
+  },
+  {
+    name = 'a line break that the Spacing joins does not count',
+    wrap = { keep_line_breaks = false },
+    lines = { 'x = {', 'a,', 'b', '}' },
+    expected = { 'x = {a, b}' },
+  },
+  {
+    name = 'an empty container on one line stays there',
+    lines = { 'x = { }' },
+    expected = { 'x = {}' },
+  },
+  {
+    name = 'a container past the right margin with no Wrap stays on one line',
+    lines = { 'x = {aaaa, bbbb, cccc}' },
+    expected = { 'x = {aaaa, bbbb, cccc}' },
+  },
+  {
+    name = 'the blank lines that a one-line Gap gets have the indent of the next line, with that Option on',
+    indent = { keep_on_empty_lines = true },
+    blank_lines = { after_comma = 2 },
+    lines = { 'x = {a,b}' },
+    expected = { 'x = {', '    a,', '    ', '    ', '    b', '}' },
+  },
+  {
+    name = 'a container that is too long for any right margin counts',
+    lines = { 'x = {' .. ('a'):rep(1000) .. ', b}' },
+    expected = { 'x = {', '    ' .. ('a'):rep(1000) .. ', b', '}' },
+  },
+}) do
+  T['Dependent line break'][row.name] = function()
+    local wrap = vim.tbl_extend('force', { hard_wrap_at = 20 }, row.wrap or {})
+    local values = { wrap = wrap, spaces = row.spaces, indent = row.indent, blank_lines = row.blank_lines }
+    child:write_global({ version = 1, languages = { tables = values } })
+    local buf = child:open_buffer({ filetype = 'tables', lines = row.lines })
+
+    child:format({ buf = buf })
+    expect.equality(child:lines(buf), row.expected)
+    child:format({ buf = buf })
+    expect.equality(child:lines(buf), row.expected)
+    expect.equality(child:notices(), {})
+  end
+end
+
 T['Alignment'] = MiniTest.new_set()
 
 T['Alignment']['table fields align when the Option is on'] = function()
@@ -253,6 +418,108 @@ T['Indent']['a range reindents only its own lines, from the kept lines around it
   child:format({ buf = buf, range = { 3, 3 } })
 
   expect.equality(child:lines(buf), { 'if a then', '      f()', '      g()', '      h()', 'end' })
+end
+
+T['blank lines'] = MiniTest.new_set()
+
+--- Formats two times and checks that the second run changes nothing.
+---@param row { filetype: string, languages: table, lines: string[], range?: integer[], expected: string[] }
+local function expect_stable(row)
+  child:write_global({ version = 1, languages = next(row.languages) and row.languages or vim.empty_dict() })
+  local buf = child:open_buffer({ filetype = row.filetype, lines = row.lines })
+  child:format({ buf = buf, range = row.range })
+  expect.equality(child:lines(buf), row.expected)
+  child:format({ buf = buf, range = row.range })
+  expect.equality(child:lines(buf), row.expected)
+end
+
+for _, row in ipairs({
+  {
+    name = 'with the Option on, a blank line gets the indent of the next line',
+    filetype = 'lua',
+    languages = { lua = { indent = { keep_on_empty_lines = true } } },
+    lines = { 'do', 'f()', '', 'g()', '', 'end' },
+    expected = { 'do', '    f()', '    ', '    g()', '', 'end' },
+  },
+  {
+    name = 'with the Option on, stray blanks become the indent of the next line',
+    filetype = 'lua',
+    languages = { lua = { indent = { keep_on_empty_lines = true } } },
+    lines = { 'do', '    f()', ' \t   ', '    g()', '  ', 'end' },
+    expected = { 'do', '    f()', '    ', '    g()', '', 'end' },
+  },
+  {
+    name = 'with the Option off, stray blanks go away in a text that is formatted already',
+    filetype = 'lua',
+    languages = { lua = { indent = { keep_on_empty_lines = false } } },
+    lines = { ' ', 'do', '   ', '    f()', '    ', '\t', '    g()', 'end' },
+    expected = { '', 'do', '', '    f()', '', '', '    g()', 'end' },
+  },
+  {
+    name = 'with no such Option, stray blanks go away',
+    filetype = 'luanext',
+    languages = {},
+    lines = { 'f()', '    ', 'g()' },
+    expected = { 'f()', '', 'g()' },
+  },
+  {
+    name = 'each blank line of a Gap gets the indent, also when its Spacing removes some',
+    filetype = 'lua',
+    languages = { lua = { indent = { keep_on_empty_lines = true } } },
+    lines = { 'do', 'f()', '', ' ', 'g()', '', '', '', '', 'h()', 'end' },
+    expected = { 'do', '    f()', '    ', '    ', '    g()', '    ', '    ', '    h()', 'end' },
+  },
+  {
+    name = 'a Gap with no Spacing gets the indent too',
+    filetype = 'lua',
+    languages = { lua = { indent = { keep_on_empty_lines = true } } },
+    lines = { 'do', '', '', '', '', 'f()', 'end', 'g(', '', 'a)' },
+    expected = { 'do', '    ', '    ', '    ', '    ', '    f()', 'end', 'g(', '        ', '        a)' },
+  },
+  {
+    name = 'the indent is written with the tab Options',
+    filetype = 'markdown',
+    languages = { markdown = { indent = { keep_on_empty_lines = true, use_tab = true } } },
+    lines = { '- a', '', '  b' },
+    expected = { '- a', '\t', '\tb' },
+  },
+  {
+    name = 'a range changes only its own blank lines',
+    filetype = 'lua',
+    languages = { lua = { indent = { keep_on_empty_lines = true } } },
+    range = { 4, 6 },
+    lines = { 'do', '    f()', ' ', '', '    g()', ' ', '  ', '    h()', 'end' },
+    expected = { 'do', '    f()', ' ', '    ', '    g()', '    ', '  ', '    h()', 'end' },
+  },
+  {
+    name = 'a marker region keeps its blank lines',
+    filetype = 'lua',
+    languages = { lua = { indent = { keep_on_empty_lines = true } } },
+    lines = { 'do', '', '-- @formatter:off', ' ', ' f()', '', '-- @formatter:on', '', 'g()', 'end' },
+    expected = {
+      'do',
+      '    ',
+      '    -- @formatter:off',
+      ' ',
+      ' f()',
+      '',
+      '    -- @formatter:on',
+      '    ',
+      '    g()',
+      'end',
+    },
+  },
+  {
+    name = 'broken code keeps its blank lines',
+    filetype = 'lua',
+    languages = {},
+    lines = { 'x=1', ' ', 'y={a=1,', '  ', 'z=3' },
+    expected = { 'x=1', '', 'y={a=1,', '  ', 'z=3' },
+  },
+}) do
+  T['blank lines'][row.name] = function()
+    expect_stable(row)
+  end
 end
 
 T["the user's layout is kept where no Option asks for a change"] = function()
