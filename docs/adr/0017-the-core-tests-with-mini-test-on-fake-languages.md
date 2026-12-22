@@ -27,7 +27,7 @@ The Core's own tests run on mini.test. They format small fake Language Plugins t
 
 ## CI
 
-- Required checks, on Linux: the tests on Neovim 0.11 and stable, `typos`, `stylua --check`, `lua-language-server --check`. The same set as the Language Plugins (ADR-0013). The tests also run on nightly, but that check is not required.
+- Required checks, on Linux: the tests on Neovim 0.11 and stable, `typos`, `stylua --check`, `lua-language-server --check`. The same set as the Language Plugins (ADR-0013). `main` also requires `source-branch` ([home ADR-0010](https://github.com/a1exk-dev/codestyle-home/blob/main/docs/adr/0010-the-repos-take-their-github-settings-from-opencode-status-sidebar.md)). The tests also run on nightly, but that check is not required.
 - A job that is not required runs the tests of every first-party Language Plugin against the pull request's Core, so a break shows up before the plugins' weekly canary.
 
 ## Considered Options

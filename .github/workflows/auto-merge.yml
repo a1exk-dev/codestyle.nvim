@@ -2,12 +2,12 @@ name: Auto-merge
 
 # Turns on auto-merge for each pull request that the operator opens into
 # `develop` from a branch of this repo, also one opened by hand, so GitHub
-# merges it with a merge commit once the required checks pass, and deletes
-# its branch. The pull requests of other people wait for review. The merge
-# subject follows the merge messages of the codestyle-home AGENTS.md:
-# `<type>[(<scope>)]: merge <branch> into develop (#<n>)`, with the type and
-# scope of the pull request's title. The semver Skill also turns on
-# auto-merge (`Development auto-merge: on`), with the same subject.
+# merges it once the required checks pass, and deletes its branch. The pull
+# requests of other people wait for review. A pull request becomes one squash
+# commit with its title as the subject. A back-merge, from `main` or from
+# `bugfix/back-merge-v<version>`, keeps its commits in a merge commit instead,
+# because a squash loses the history of `main`. The semver Skill also turns on
+# auto-merge (`Development auto-merge: on`), in the same way.
 #
 # It uses the default token, so the merge commit starts no workflow: the
 # required checks already passed on the pull request. GitHub also deletes
@@ -42,7 +42,7 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      - name: Turn on auto-merge with the merge subject
+      - name: Turn on auto-merge
         env:
           GH_TOKEN: ${{ github.token }}
           NUMBER: ${{ github.event.pull_request.number }}
@@ -54,12 +54,18 @@ jobs:
             echo "::error::The title of #$NUMBER has no Conventional Commits type, so merge it by hand."
             exit 1
           fi
-          subject="${BASH_REMATCH[1]}: merge $HEAD into $BASE (#$NUMBER)"
+          # GitHub writes the title and the number as the subject of a squash.
+          subject="$TITLE (#$NUMBER)"
+          merge=(--squash)
+          if [[ $HEAD == main || $HEAD == bugfix/back-merge-* ]]; then
+            subject="${BASH_REMATCH[1]}: merge $HEAD into $BASE (#$NUMBER)"
+            merge=(--merge --subject "$subject")
+          fi
           if ((${#subject} > 72)); then
             echo "::error::The merge subject has more than 72 characters, so merge #$NUMBER by hand: $subject"
             exit 1
           fi
-          gh pr merge "$NUMBER" --repo "$GITHUB_REPOSITORY" --auto --merge --subject "$subject"
+          gh pr merge "$NUMBER" --repo "$GITHUB_REPOSITORY" --auto "${merge[@]}"
 
   cleanup:
     name: Delete the branches of merged pull requests
