@@ -56,6 +56,7 @@ end
 ---@param id string
 ---@return table
 local function language(report, id)
+  ---@param each table
   return assert(vim.iter(report.languages):find(function(each)
     return each.id == id
   end))

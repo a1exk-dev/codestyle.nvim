@@ -44,6 +44,7 @@ function M.new(buf, notices)
         fail(language, method, 'no LSP client is attached to the buffer')
         return nil
       end
+      ---@param candidate vim.lsp.Client
       local client = vim.iter(clients):find(function(candidate)
         return candidate:supports_method(method, buf)
       end)
