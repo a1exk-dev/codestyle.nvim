@@ -1,10 +1,13 @@
 -- Wrap constructors for Blocks (ADR-0002, ADR-0007), a port of IntelliJ's
 -- `Wrap`. Blocks that share one Wrap object form one wrap group: the engine
--- may start a line before each of them when a line passes the right margin.
+-- may start a line before each of them. When the members of one group are
+-- inside a member of another, the outer group breaks first on a line that
+-- passes the right margin.
 
 ---@alias codestyle.WrapType
 ---| 'normal' # wrap if long: a line break before the last member that keeps the line within the margin
----| 'chop_down' # chop down if long: when the group does not fit, a line break before every member
+---| 'chop_down' # chop down if long: when the group does not fit, a line break before every member; also when a nested Wrap breaks the line after a member
+---| 'always' # wrap always: a line break before every member
 
 ---@class codestyle.Wrap
 ---@field type codestyle.WrapType

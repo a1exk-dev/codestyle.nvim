@@ -223,6 +223,7 @@
 --- code its own language's (ADR-0008).
 ---@field indent_options? fun(values: codestyle.Values): codestyle.IndentOptions
 --- The widest a line may be before a Wrap breaks it; default `general.hard_wrap_at`.
+--- A Wrap of type `always` does not use it (`require('codestyle.wrap')`).
 ---@field right_margin? fun(values: codestyle.Values): integer
 --- For a host: true makes every Block of the file use the file's indent
 --- Options, also grafted code, as HTML's "Use HTML indents within <script>" (ADR-0008).

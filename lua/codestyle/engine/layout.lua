@@ -6,16 +6,17 @@
 --
 -- One pass places the leaves in text order: the line feeds of each Gap, the
 -- indent of each line from the parent chain, the spaces of each Gap on a line,
--- and Alignment. A line that passes the right margin records a wrap and starts
--- the pass again; a backward-shift Alignment that finds a column further right
--- does the same. Both only grow, so the passes end.
+-- and Alignment. A Wrap can break the line before a leaf, or send the pass back
+-- to an earlier leaf (`engine/wrap_processor.lua`, which tells why each pass
+-- ends). A backward-shift Alignment that finds a column further right starts
+-- the pass again.
 --
 -- A Gap whose Spacing depends on its parent gets a line break when a finished
 -- pass puts the parent on 2 or more lines (`DependentSpacingEngine`). These
--- breaks also only grow. The first passes record no wraps, so the breaks that
--- the text and the Spacing give come before the right margin. New dependent
--- breaks drop the wraps if long, which the next passes choose again for the
--- new lines; chopped groups stay chopped, as upstream.
+-- breaks are never dropped, so at most one more pass runs for each such Gap.
+-- The first passes use no Wraps, so the breaks that the text and the Spacing
+-- give come before the right margin. Each later pass chooses the breaks of
+-- the Wraps again for its lines; chopped groups stay chopped, as upstream.
 --
 -- A Gap that touches a read-only part keeps its line feeds and spaces, and a
 -- line whose leading indent touches one keeps its indent; the pass places the
@@ -32,6 +33,8 @@
 -- The inner lines of a multi-line leaf that its plugin marks move by as many
 -- columns as the leaf (`shiftIndentInside`). Each is its own edit too. A leaf
 -- that keeps its place, so also each leaf of a second run, moves no line.
+
+local wrap_processor = require('codestyle.engine.wrap_processor')
 
 local M = {}
 
@@ -55,7 +58,7 @@ local MAX_ONE_LINE_WIDTH = 1000
 ---@field left? codestyle.Block the child of `owner` before the Gap
 ---@field chain codestyle.Block[] the Blocks that start at the leaf, outermost first, the leaf last
 ---@field spacing? codestyle.Spacing
----@field wraps codestyle.Wrap[] the wrap groups whose line break may go before the leaf
+---@field wraps codestyle.Wrap[] the wrap groups whose line break may go before the leaf, outermost first
 ---@field alignment? codestyle.Alignment the outermost alignment group that starts at the leaf
 ---@field old_col integer the display column of the leaf in the text, counted as a pass counts it
 ---@field old_line_feeds integer the line feeds of the Gap before the leaf in the text
@@ -69,6 +72,18 @@ local MAX_ONE_LINE_WIDTH = 1000
 ---@field line integer the new line of the leaf's start
 ---@field keep boolean the Gap before the leaf keeps its text
 ---@field spaces integer the spaces of the Gap before the leaf, when it has no line feed
+---@field natural_col integer the column before Alignment moved the leaf
+---@field source? integer the leaf whose column the line counts from
+
+--- The state of a pass before a leaf, to go back to it.
+---@class (private) codestyle.PassState
+---@field line integer
+---@field col integer
+---@field line_first integer
+---@field line_source? integer
+---@field aligned_line? integer of the leaf's Alignment
+---@field first_col? integer of the leaf's Alignment
+---@field widest? integer of the leaf's Alignment
 
 --- The leaves of the tree in text order, the indexes of each Block's first and
 --- last leaf, and the parent of each Block.
@@ -306,13 +321,12 @@ function M.edits(root, lines, options)
     end
   end
 
-  local breaks = {} ---@type table<integer, true> leaves that a wrap if long puts on a new line
-  local chopped = {} ---@type table<codestyle.Wrap, true> chop-down groups that do not fit
+  local wraps = wrap_processor.new(root, leaves)
   local dependent_breaks = {} ---@type table<integer, true> leaves on a new line because their parent has 2 or more lines
-  local wrapping = #dependents == 0 -- whether a line that passes the right margin records a wrap
+  local wrapping = #dependents == 0 -- whether the pass uses the Wraps
   local anchors = {} ---@type table<codestyle.Alignment, integer> columns of backward-shift groups
 
-  --- The line feeds of the Gap before a leaf.
+  --- The line feeds of the Gap before a leaf without its Wraps.
   ---@param index integer
   ---@param leaf codestyle.Leaf
   ---@return integer
@@ -329,14 +343,7 @@ function M.edits(root, lines, options)
       line_feeds = math.min(old, (spacing.keep_blank_lines or math.huge) + 1)
     end
     line_feeds = math.max(line_feeds, spacing.min_line_feeds)
-    if line_feeds == 0 then
-      local wrapped = breaks[index] or dependent_breaks[index]
-      for _, wrap in ipairs(leaf.wraps) do
-        wrapped = wrapped or chopped[wrap]
-      end
-      line_feeds = wrapped and 1 or 0
-    end
-    return line_feeds
+    return line_feeds == 0 and dependent_breaks[index] and 1 or line_feeds
   end
 
   --- The spaces of a Gap that stays on one line, and whether it keeps its text.
@@ -358,10 +365,11 @@ function M.edits(root, lines, options)
     return math.min(math.max(spaces, spacing.min_spaces), spacing.max_spaces), false
   end
 
-  --- One pass. Returns nil when a wrap was recorded, so the pass must run again.
-  ---@return codestyle.Place[]?, table<codestyle.Alignment, integer>
+  --- One pass.
+  ---@return codestyle.Place[], table<codestyle.Alignment, integer>
   local function pass()
     local places = {} ---@type codestyle.Place[]
+    local states = {} ---@type codestyle.PassState[]
     local line, col, line_first = 0, 0, 1
     local aligned_line = {} ---@type table<codestyle.Alignment, integer>
     local first_col = {} ---@type table<codestyle.Alignment, integer>
@@ -478,49 +486,89 @@ function M.edits(root, lines, options)
       return false
     end
 
-    for index, leaf in ipairs(leaves) do
-      local start_row, start_col, end_row = range(leaf)
-      local line_feeds = index == 1 and start_row or line_feeds_of(index, leaf)
+    --- Where the leaf goes with these line feeds before it.
+    ---@param index integer
+    ---@param line_feeds integer
+    ---@return codestyle.Place
+    local function locate(index, line_feeds)
+      local leaf = leaves[index]
+      local start_row, start_col = range(leaf)
       local starts_line = index == 1 or line_feeds > 0
       starts[index] = starts_line
-      local gap_start, keep, fixed = col, false, false
+      local new_line, new_col, source = line + line_feeds, col, line_source
+      local keep, fixed = false, false
       if starts_line then
-        line = line + line_feeds
-        line_first = index
-        line_source = nil
+        source = nil
         fixed = leaf.fixed_indent
         if fixed then
-          col = width(lines[start_row + 1]:sub(1, start_col), options.indent(leaf.block).tab_size)
+          new_col = width(lines[start_row + 1]:sub(1, start_col), options.indent(leaf.block).tab_size)
         else
-          col, line_source = line_column(index)
+          new_col, source = line_column(index)
         end
       else
         local spaces
         spaces, keep = spaces_of(index, leaf)
         fixed = leaf.fixed_gap
-        col = col + spaces
+        new_col = col + spaces
       end
 
-      sources[index] = line_source
+      local natural_col = new_col
+      local alignment = leaf.alignment
+      if alignment and aligned_line[alignment] ~= new_line then
+        local target = anchors[alignment] or first_col[alignment]
+        if target and not fixed and (starts_line or new_col < target) then
+          keep = keep and new_col == target
+          new_col = target
+        end
+      end
+      return {
+        line_feeds = line_feeds,
+        col = new_col,
+        line = new_line,
+        keep = keep,
+        spaces = new_col - col,
+        natural_col = natural_col,
+        source = source,
+      }
+    end
+
+    --- Puts the leaf at its place, and moves to the end of the leaf.
+    ---@param index integer
+    ---@param place codestyle.Place
+    local function put(index, place)
+      local leaf = leaves[index]
+      local start_row, _, end_row = range(leaf)
+      local alignment = leaf.alignment
+      states[index] = {
+        line = line,
+        col = col,
+        line_first = line_first,
+        line_source = line_source,
+        aligned_line = alignment and aligned_line[alignment],
+        first_col = alignment and first_col[alignment],
+        widest = alignment and widest[alignment],
+      }
+      places[index] = place
+      sources[index] = place.source
+      line, line_source = place.line, place.source
+      line_first = starts[index] and index or line_first
       -- After a leaf on 2 or more lines, `line_first` is that leaf.
       line_starts[index] = line_first
 
-      local alignment = leaf.alignment
       if alignment and aligned_line[alignment] ~= line then
         aligned_line[alignment] = line
         if not counts_from(index, alignment) then
-          widest[alignment] = math.max(widest[alignment] or 0, col)
+          widest[alignment] = math.max(widest[alignment] or 0, place.natural_col)
         end
-        local target = anchors[alignment] or first_col[alignment]
-        if not target then
-          first_col[alignment] = col
-        elseif not fixed and (starts_line or col < target) then
-          keep = keep and col == target
-          col = target
+        if not (anchors[alignment] or first_col[alignment]) then
+          first_col[alignment] = place.natural_col
         end
       end
 
-      if starts_line and not (alignment and first_aligned[alignment] < index) then
+      for _, block in ipairs(leaf.chain) do
+        indented_first[block] = nil -- from a visit before the pass went back
+      end
+      if starts[index] and not (alignment and first_aligned[alignment] < index) then
         for depth = #leaf.chain, 2, -1 do
           local block, parent = leaf.chain[depth], leaf.chain[depth - 1]
           if indented_first[block] or indent_columns(block.indent, options.indent(block)) ~= 0 then
@@ -528,28 +576,53 @@ function M.edits(root, lines, options)
           end
         end
       end
-      places[index] = { line_feeds = line_feeds, col = col, line = line, keep = keep, spaces = col - gap_start }
 
-      col = column_after(leaf, col, shift_of(index, leaf, col, line_feeds))
+      col = column_after(leaf, place.col, shift_of(index, leaf, place.col, place.line_feeds))
       if start_row ~= end_row then
         line = line + end_row - start_row
         line_first = index
         -- The text after moved inner lines counts from the leaf that moves them.
         line_source = leaf.block.move_inner_lines and index or nil
       end
+    end
 
-      if wrapping and col > options.right_margin(leaf.block) and start_row == end_row then
-        for candidate = index, line_first + 1, -1 do
-          local wrap = leaves[candidate].wraps[#leaves[candidate].wraps]
-          if wrap and places[candidate].line_feeds == 0 then
-            if wrap.type == 'chop_down' then
-              chopped[wrap] = true
-            else
-              breaks[candidate] = true
-            end
-            return nil, widest
-          end
+    --- Takes back the leaves from `target` on, which end before `index`.
+    ---@param target integer
+    ---@param index integer
+    local function go_back(target, index)
+      for placed = index - 1, target, -1 do
+        local state, alignment = states[placed], leaves[placed].alignment
+        line, col, line_first, line_source = state.line, state.col, state.line_first, state.line_source
+        if alignment then
+          aligned_line[alignment] = state.aligned_line
+          first_col[alignment] = state.first_col
+          widest[alignment] = state.widest
         end
+      end
+    end
+
+    wraps.start_pass()
+    local index = 1
+    while index <= #leaves do
+      local leaf = leaves[index]
+      local start_row, start_col, end_row, end_col = range(leaf)
+      local place = locate(index, index == 1 and start_row or line_feeds_of(index, leaf))
+      local target ---@type integer?
+      if wrapping then
+        local too_long = start_row == end_row
+          and place.col + width(lines[start_row + 1]:sub(start_col + 1, end_col)) > options.right_margin(leaf.block)
+        local breaks
+        breaks, target = wraps.visit(index, starts[index], too_long)
+        if breaks then
+          place = locate(index, 1)
+        end
+      end
+      if target then
+        go_back(target, index)
+        index = target
+      else
+        put(index, place)
+        index = index + 1
       end
     end
     return places, widest
@@ -580,13 +653,12 @@ function M.edits(root, lines, options)
   repeat
     local widest
     places, widest = pass()
-    if places and add_dependent_breaks(places) then
-      breaks = {}
+    if add_dependent_breaks(places) then
       places = nil
-    elseif places and not wrapping then
+    elseif not wrapping then
       wrapping = true
       places = nil
-    elseif places then
+    else
       for alignment, column in pairs(widest) do
         if alignment.backward_shift and column > (anchors[alignment] or -1) then
           anchors[alignment] = column
