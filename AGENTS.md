@@ -13,4 +13,4 @@ The Core of the codestyle Neovim plugins. The skills, the process policies (comm
 
 ## Checks
 
-- Branch protection on `main` and `develop` requires five checks: the tests on Neovim 0.11.7 and stable, StyLua, and lua-language-server in `.github/workflows/ci.yml`, and `typos` in `.github/workflows/spelling.yml` (ADR-0017). Before you add or remove a required check, ask the operator, who picks checks from the CI of popular Neovim plugins.
+- The rulesets of `main` and `develop` require five checks: the tests on Neovim 0.11.7 and stable, StyLua, and lua-language-server in `.github/workflows/ci.yml`, and `typos` in `.github/workflows/spelling.yml` (ADR-0017). `main` also requires `source-branch` of `.github/workflows/source-branch.yml`, so it takes only `release/*` and `hotfix/*` branches. Before you add or remove a required check, ask the operator, who picks checks from the CI of popular Neovim plugins.
