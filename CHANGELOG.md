@@ -14,6 +14,10 @@
 
 - **Breaking:** Remove `corpus_dir` from `codestyle.testing`, with its checks of Behaviour Records, Arrangement cases and Presets, and its `skip` verdict ([#146](https://github.com/a1exk-dev/codestyle.nvim/pull/146)) (Aliaksandr Katkou)
 
+### Fixed
+
+- Save an imported Arrangement rule with no conditions as `{}`, not as `[]` ([#000](https://github.com/a1exk-dev/codestyle.nvim/pull/000)) (Aliaksandr Katkou)
+
 ## [0.2.0] - 2026-11-18
 
 ### Added
