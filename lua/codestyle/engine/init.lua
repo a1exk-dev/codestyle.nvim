@@ -233,14 +233,13 @@ function M.layout(ctx, languages)
     end
   end
 
-  --- A parse of the parts with the Embedded Language's parser, and its context.
+  --- A parse of the parts with the Embedded Language's parser that reads them, and its context.
   ---@param language codestyle.Language
   ---@param ranges integer[][]
   ---@param fragment? string
   ---@return codestyle.FormatContext
   local function embedded_context(language, ranges, fragment)
-    local parser = language.parser --[[@as string]]
-    local root = parts_of.parse(ctx.source, parser, ranges)
+    local root, parser = parts_of.parse(ctx.source, language.parsers --[[@as string[] ]], ranges)
     broken_parts(root, parts)
     return {
       language = language.id,
@@ -282,7 +281,8 @@ function M.layout(ctx, languages)
       report(no --[[@as codestyle.NoLanguage]])
       return kept(point, parent_info)
     end
-    local built = language.formatter.build(embedded_context(language, { point.range }, embed.fragment))
+    local part = embedded_context(language, { point.range }, embed.fragment)
+    local built = language.formatter.build(part)
     if not built then
       report({
         scope = 'buffer',
@@ -297,7 +297,7 @@ function M.layout(ctx, languages)
     if #built.children == 0 then
       return kept(point, parent_info)
     end
-    local own = dialect(language, language.parser --[[@as string]])
+    local own = dialect(language, part.parser)
     local children = built.children
     local first, last = children[1].range, children[#children].range
     -- The wrapper (IntelliJ's `AnotherLanguageBlockWrapper`): the host's indent,
@@ -363,13 +363,14 @@ function M.layout(ctx, languages)
     if not language then
       return as_grafts(no)
     end
-    local markup_root = language.formatter.build(embedded_context(
+    local markup = embedded_context(
       language,
       vim.tbl_map(function(hole)
         return hole.range
       end, holes),
       embed.fragment
-    ))
+    )
+    local markup_root = language.formatter.build(markup)
     if not markup_root then
       return as_grafts({
         scope = 'buffer',
@@ -382,7 +383,7 @@ function M.layout(ctx, languages)
     end
     -- The template layers use the file's indent Options, which the host chooses.
     stamp(markup_root, {
-      dialect = dialect(language, language.parser --[[@as string]]),
+      dialect = dialect(language, markup.parser),
       indent = file.indent,
       margin = file.margin,
     })

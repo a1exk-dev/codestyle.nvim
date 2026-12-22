@@ -9,6 +9,7 @@
 ### Added
 
 - Add import cases to `codestyle.testing`: a case folder with a hand-written `scheme.xml` checks the `scheme` module of a Language Plugin ([#147](https://github.com/a1exk-dev/codestyle.nvim/pull/147)) (Aliaksandr Katkou)
+- Try the next installed parser of a Language Plugin's list when a parser finds an error in the text (Aliaksandr Katkou)
 
 ### Removed
 

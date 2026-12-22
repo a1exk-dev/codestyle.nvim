@@ -48,7 +48,7 @@
 ---@field name string the display name
 ---@field filetypes string[] the Neovim filetypes that the plugin claims (ADR-0015)
 ---@field match? fun(buf: integer): boolean claims a buffer whose filetype no spec lists, or that has none; build it with `require('codestyle').match_globs` (ADR-0015)
----@field parsers table<string, string[]> filetype → parser names, first installed wins; `default` is required (ADR-0015)
+---@field parsers table<string, string[]> filetype → parser names, in order; each text uses the first installed parser that finds no error in it, else the first installed one; `default` is required (ADR-0015)
 ---@field uses? table<string, integer> language id → the export version this plugin needs from that plugin (ADR-0007)
 ---@field exports? codestyle.Exports what this plugin offers to plugins that use it (ADR-0007)
 ---@field options codestyle.OptionSpec[]

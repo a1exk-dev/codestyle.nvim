@@ -55,7 +55,7 @@ end
 --- Formats a case twice and compares the first output with the expected text and the
 --- second with the first.
 ---@param case codestyle.testing.FormatCase
----@param deps { registry: codestyle.Registry, format_run: codestyle.FormatRun, language: string, parser: string }
+---@param deps { registry: codestyle.Registry, format_run: codestyle.FormatRun, language: string, parsers: string[] }
 ---@return codestyle.testing.Outcome
 function M.format(case, deps)
   if not case.output then
@@ -81,7 +81,7 @@ function M.format(case, deps)
     local result, failure = deps.format_run.run({
       lines = vim.deepcopy(lines),
       language = deps.language,
-      parser = deps.parser,
+      parsers = deps.parsers,
       code_style = style,
       range = range,
       path = case.input_path,

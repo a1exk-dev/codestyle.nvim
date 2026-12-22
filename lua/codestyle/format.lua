@@ -83,7 +83,7 @@ function M.new(deps)
     local result, failure = deps.format_run.run({
       lines = lines,
       language = choice.language,
-      parser = choice.parser,
+      parsers = choice.parsers,
       code_style = code_style,
       range = range and { start_row = range[1] - 1, end_row = range[2] - 1 },
       path = path ~= '' and path or nil,
