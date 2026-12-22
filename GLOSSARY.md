@@ -59,7 +59,7 @@ A named set of Option values in one language's "Set from…" list, such as PSR-1
 _Avoid_: Predefined style, template
 
 **Block**:
-A part of a file that the formatter places as one unit. Formatting changes only the Gaps between Blocks.
+A part of a file that the formatter places as one unit. Formatting changes only the Gaps between Blocks, and the leading blanks of the inner lines of a Block that its Language Plugin marks, such as a multi-line comment.
 _Avoid_: Node (reserved for an item of a Tree-sitter parse tree)
 
 **Gap**:

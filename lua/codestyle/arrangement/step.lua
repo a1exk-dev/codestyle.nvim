@@ -21,6 +21,7 @@ local text = require('codestyle.text')
 ---@field code_style codestyle.CodeStyle
 ---@field lines string[]
 ---@field language string
+---@field filetype? string the filetype for the `ctx.filetype` of the host
 ---@field range? codestyle.Range
 ---@field mode codestyle.ArrangementMode
 ---@field buf? integer the buffer whose LSP clients serve `ctx.lsp`
@@ -122,6 +123,7 @@ function M.run(request)
     local root, parser = request.parse(source)
     arrange(
       context(host, stored, {
+        filetype = request.filetype,
         parser = parser,
         source = source,
         root = root,
@@ -143,6 +145,7 @@ function M.run(request)
     local root, parser = request.parse(source)
     local ctx = {
       language = request.language,
+      filetype = request.filetype,
       parser = parser,
       root = root,
       source = source,

@@ -12,6 +12,7 @@ return {
   parsers = {
     default = { 'lua', 'c' },
     oneparser = { 'no_such_parser', 'c' },
+    nosuchparser = { 'no_such_parser' },
     -- A test writes a `bad_parser` file that does not load.
     badfallback = { 'lua', 'bad_parser' },
   },
