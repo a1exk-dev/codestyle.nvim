@@ -7,12 +7,14 @@
 - **Breaking:** Judge the cases of a Flagged Option in `codestyle.testing` as all others: the run ignores `flagged`, and only `expected_failures` permits a failure ([#146](https://github.com/a1exk-dev/codestyle.nvim/pull/146)) (Aliaksandr Katkou)
 - Write the blank lines between Blocks by "Keep indents on empty lines": with the indent of the next line when it is on, else empty ([#148](https://github.com/a1exk-dev/codestyle.nvim/pull/148)) (Aliaksandr Katkou)
 - Count the indent of a line from the nearest parent Block that starts its own line, as PhpStorm does, so the lines of a container that opens in the middle of a line can move ([#148](https://github.com/a1exk-dev/codestyle.nvim/pull/148)) (Aliaksandr Katkou)
+- Break the outer container before the nested one when a line is too long, and chop down an outer `chop_down` group when a nested Wrap breaks the line, as IntelliJ does ([#148](https://github.com/a1exk-dev/codestyle.nvim/pull/148)) (Aliaksandr Katkou)
 
 ### Added
 
 - Add import cases to `codestyle.testing`: a case folder with a hand-written `scheme.xml` checks the `scheme` module of a Language Plugin ([#147](https://github.com/a1exk-dev/codestyle.nvim/pull/147)) (Aliaksandr Katkou)
 - Try the next installed parser of a Language Plugin's list when a parser finds an error in the text ([#148](https://github.com/a1exk-dev/codestyle.nvim/pull/148)) (Aliaksandr Katkou)
 - Add a line break that depends on the container to Spacing: with `depends_on_parent`, or the second argument of `spaces` and `space_if` in `codestyle.spacing_builder`, a Gap gets a line break when its parent Block is on 2 or more lines ([#148](https://github.com/a1exk-dev/codestyle.nvim/pull/148)) (Aliaksandr Katkou)
+- Add the Wrap type `always` to `codestyle.wrap`: each member of the group starts a line, the first only with `wrap_first` ([#148](https://github.com/a1exk-dev/codestyle.nvim/pull/148)) (Aliaksandr Katkou)
 
 ### Removed
 
@@ -22,6 +24,7 @@
 
 - Save an imported Arrangement rule with no conditions as `{}`, not as `[]` ([#147](https://github.com/a1exk-dev/codestyle.nvim/pull/147)) (Aliaksandr Katkou)
 - Keep up to `keep_blank_lines` blank lines in a Gap whose Spacing has `keep_line_breaks = false`, as IntelliJ does ([#148](https://github.com/a1exk-dev/codestyle.nvim/pull/148)) (Aliaksandr Katkou)
+- Let a Wrap break a Gap that has no Spacing, such as the Gap after a comment. Before, a line that was too long there made the format run never end ([#148](https://github.com/a1exk-dev/codestyle.nvim/pull/148)) (Aliaksandr Katkou)
 
 ## [0.2.0] - 2026-11-18
 

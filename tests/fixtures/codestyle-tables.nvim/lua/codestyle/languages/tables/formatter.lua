@@ -1,28 +1,32 @@
 -- The fake `tables` formatter: the items of each table have a normal Indent
--- and share one Wrap, and the Gaps inside its braces get a line break when the
--- table is on 2 or more lines.
+-- and share one Wrap, whose type can differ for nested tables. The Gaps inside
+-- its braces get a line break when the table is on 2 or more lines. The Gap
+-- after a comment has no Spacing.
 
 local block = require('codestyle.block')
 local indent = require('codestyle.indent')
 local spacing_builder = require('codestyle.spacing_builder')
 local wrap = require('codestyle.wrap')
 
-local wrap_types = { if_long = 'normal', chop_down = 'chop_down' }
+local wrap_types = { if_long = 'normal', chop_down = 'chop_down', always = 'always' }
 local punctuation = { ['{'] = true, ['}'] = true, [','] = true }
 
 ---@param node TSNode
 ---@param values codestyle.Values
+---@param nested boolean whether the node is inside a table
 ---@return codestyle.Block
-local function build_node(node, values)
+local function build_node(node, values, nested)
+  local is_table = node:type() == 'table_constructor'
   local children = {}
   if node:type() ~= 'comment' then
     for child in node:iter_children() do
-      table.insert(children, build_node(child, values))
+      table.insert(children, build_node(child, values, nested or is_table))
     end
   end
-  if node:type() == 'table_constructor' then
-    local wrap_type = wrap_types[values.wrap.items]
-    local items = wrap_type and wrap.new(wrap_type) or nil
+  if is_table then
+    local own_items = nested and values.wrap.nested_items ~= 'same'
+    local wrap_type = wrap_types[own_items and values.wrap.nested_items or values.wrap.items]
+    local items = wrap_type and wrap.new(wrap_type, { wrap_first = values.wrap.first_item }) or nil
     for _, child in ipairs(children) do
       if not punctuation[child.type] then
         child.indent = indent.normal()
@@ -39,10 +43,16 @@ local function within_braces(values)
   return values.spaces.within_braces
 end
 
+---@param values codestyle.Values
+---@return boolean
+local function breaks_in_braces(values)
+  return values.wrap.braces
+end
+
 ---@type codestyle.Formatter
 return {
   build = function(ctx)
-    return build_node(ctx.root, ctx.values)
+    return build_node(ctx.root, ctx.values, false)
   end,
   right_margin = function(values)
     return values.wrap.hard_wrap_at
@@ -54,11 +64,11 @@ return {
       end,
     })
     .after_inside('{', 'table_constructor')
-    .space_if(within_braces, true)
+    .space_if(within_braces, breaks_in_braces)
     .before_inside('}', 'table_constructor')
     .spaces(function(values)
       return within_braces(values) and 1 or 0
-    end, true)
+    end, breaks_in_braces)
     .before(',')
     .none()
     .after(',')
