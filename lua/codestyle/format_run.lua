@@ -232,6 +232,7 @@ function M.new(deps)
       -- The rest of the plugin's code: its steps, and the engine, which
       -- calls `build`, the rules and the formatters of Embedded Languages.
       local formatter = language.formatter
+      local keep_indents = language.keep_indents_on_empty_lines
       local ok, err = pcall(function()
         for index, step in ipairs(formatter.before or {}) do
           timed('before ' .. index, function()
@@ -244,7 +245,8 @@ function M.new(deps)
           end)
         else
           timed('engine', function()
-            local edits, engine_notices = engine.layout(context(), languages)
+            local edits, engine_notices, engine_keeps = engine.layout(context(), languages)
+            keep_indents = engine_keeps
             vim.list_extend(notices, engine_notices)
             apply(edits)
           end)
@@ -259,10 +261,8 @@ function M.new(deps)
         return nil, { language = request.language, message = tostring(err) }
       end
 
-      local keep_key = spec.keep_indents_on_empty_lines
-      local keep = keep_key ~= nil and vim.tbl_get(values, unpack(vim.split(keep_key, '.', { plain = true }))) == true
       lines = timed('trailing spaces', function()
-        return text.trim_changed(converted, lines, keep)
+        return text.trim_changed(converted, lines, keep_indents)
       end)
 
       return {

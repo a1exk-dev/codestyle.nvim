@@ -5,6 +5,7 @@
 ### Changed
 
 - **Breaking:** Judge the cases of a Flagged Option in `codestyle.testing` as all others: the run ignores `flagged`, and only `expected_failures` permits a failure ([#146](https://github.com/a1exk-dev/codestyle.nvim/pull/146)) (Aliaksandr Katkou)
+- Write the blank lines between Blocks by "Keep indents on empty lines": with the indent of the next line when it is on, else empty (Aliaksandr Katkou)
 
 ### Added
 

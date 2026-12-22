@@ -10,7 +10,7 @@ local child = H.new_child()
 local T = MiniTest.new_set({
   hooks = {
     pre_case = function()
-      child:setup()
+      child:setup({ plugins = { 'codestyle-lua.nvim', 'codestyle-luanext.nvim', 'codestyle-markdown.nvim' } })
     end,
     post_case = function()
       child:teardown()
@@ -166,6 +166,108 @@ T['Indent']['a range reindents only its own lines, from the kept lines around it
   child:format({ buf = buf, range = { 3, 3 } })
 
   expect.equality(child:lines(buf), { 'if a then', '      f()', '      g()', '      h()', 'end' })
+end
+
+T['blank lines'] = MiniTest.new_set()
+
+--- Formats two times and checks that the second run changes nothing.
+---@param row { filetype: string, languages: table, lines: string[], range?: integer[], expected: string[] }
+local function expect_stable(row)
+  child:write_global({ version = 1, languages = next(row.languages) and row.languages or vim.empty_dict() })
+  local buf = child:open_buffer({ filetype = row.filetype, lines = row.lines })
+  child:format({ buf = buf, range = row.range })
+  expect.equality(child:lines(buf), row.expected)
+  child:format({ buf = buf, range = row.range })
+  expect.equality(child:lines(buf), row.expected)
+end
+
+for _, row in ipairs({
+  {
+    name = 'with the Option on, a blank line gets the indent of the next line',
+    filetype = 'lua',
+    languages = { lua = { indent = { keep_on_empty_lines = true } } },
+    lines = { 'do', 'f()', '', 'g()', '', 'end' },
+    expected = { 'do', '    f()', '    ', '    g()', '', 'end' },
+  },
+  {
+    name = 'with the Option on, stray blanks become the indent of the next line',
+    filetype = 'lua',
+    languages = { lua = { indent = { keep_on_empty_lines = true } } },
+    lines = { 'do', '    f()', ' \t   ', '    g()', '  ', 'end' },
+    expected = { 'do', '    f()', '    ', '    g()', '', 'end' },
+  },
+  {
+    name = 'with the Option off, stray blanks go away in a text that is formatted already',
+    filetype = 'lua',
+    languages = { lua = { indent = { keep_on_empty_lines = false } } },
+    lines = { ' ', 'do', '   ', '    f()', '    ', '\t', '    g()', 'end' },
+    expected = { '', 'do', '', '    f()', '', '', '    g()', 'end' },
+  },
+  {
+    name = 'with no such Option, stray blanks go away',
+    filetype = 'luanext',
+    languages = {},
+    lines = { 'f()', '    ', 'g()' },
+    expected = { 'f()', '', 'g()' },
+  },
+  {
+    name = 'each blank line of a Gap gets the indent, also when its Spacing removes some',
+    filetype = 'lua',
+    languages = { lua = { indent = { keep_on_empty_lines = true } } },
+    lines = { 'do', 'f()', '', ' ', 'g()', '', '', '', '', 'h()', 'end' },
+    expected = { 'do', '    f()', '    ', '    ', '    g()', '    ', '    ', '    h()', 'end' },
+  },
+  {
+    name = 'a Gap with no Spacing gets the indent too',
+    filetype = 'lua',
+    languages = { lua = { indent = { keep_on_empty_lines = true } } },
+    lines = { 'do', '', '', '', '', 'f()', 'end', 'g(', '', 'a)' },
+    expected = { 'do', '    ', '    ', '    ', '    ', '    f()', 'end', 'g(', '        ', '        a)' },
+  },
+  {
+    name = 'the indent is written with the tab Options',
+    filetype = 'markdown',
+    languages = { markdown = { indent = { keep_on_empty_lines = true, use_tab = true } } },
+    lines = { '- a', '', '  b' },
+    expected = { '- a', '\t', '\tb' },
+  },
+  {
+    name = 'a range changes only its own blank lines',
+    filetype = 'lua',
+    languages = { lua = { indent = { keep_on_empty_lines = true } } },
+    range = { 4, 6 },
+    lines = { 'do', '    f()', ' ', '', '    g()', ' ', '  ', '    h()', 'end' },
+    expected = { 'do', '    f()', ' ', '    ', '    g()', '    ', '  ', '    h()', 'end' },
+  },
+  {
+    name = 'a marker region keeps its blank lines',
+    filetype = 'lua',
+    languages = { lua = { indent = { keep_on_empty_lines = true } } },
+    lines = { 'do', '', '-- @formatter:off', ' ', ' f()', '', '-- @formatter:on', '', 'g()', 'end' },
+    expected = {
+      'do',
+      '    ',
+      '    -- @formatter:off',
+      ' ',
+      ' f()',
+      '',
+      '    -- @formatter:on',
+      '    ',
+      '    g()',
+      'end',
+    },
+  },
+  {
+    name = 'broken code keeps its blank lines',
+    filetype = 'lua',
+    languages = {},
+    lines = { 'x=1', ' ', 'y={a=1,', '  ', 'z=3' },
+    expected = { 'x=1', '', 'y={a=1,', '  ', 'z=3' },
+  },
+}) do
+  T['blank lines'][row.name] = function()
+    expect_stable(row)
+  end
 end
 
 T["the user's layout is kept where no Option asks for a change"] = function()
