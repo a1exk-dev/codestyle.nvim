@@ -9,6 +9,13 @@
 -- the pass again; a backward-shift Alignment that finds a column further right
 -- does the same. Both only grow, so the passes end.
 --
+-- A Gap whose Spacing depends on its parent gets a line break when a finished
+-- pass puts the parent on 2 or more lines (`DependentSpacingEngine`). These
+-- breaks also only grow. The first passes record no wraps, so the breaks that
+-- the text and the Spacing give come before the right margin. New dependent
+-- breaks drop the wraps if long, which the next passes choose again for the
+-- new lines; chopped groups stay chopped, as upstream.
+--
 -- A Gap that touches a read-only part keeps its line feeds and spaces, and a
 -- line whose leading indent touches one keeps its indent; the pass places the
 -- leaves after them from where they are. A line's indent change is its own
@@ -19,6 +26,11 @@
 -- of the line's first leaf.
 
 local M = {}
+
+--- The widest a Block on one line may be before the line breaks that depend on
+--- it apply: IntelliJ's `CodeStyleConstraints.MAX_RIGHT_MARGIN`, not the
+--- right margin of the Code Style (`BlockRangesMap.containsLineFeedsOrTooLong`).
+local MAX_ONE_LINE_WIDTH = 1000
 
 ---@class codestyle.LayoutOptions
 ---@field spacing fun(parent: codestyle.Block, left: codestyle.Block, right: codestyle.Block): codestyle.Spacing?
@@ -47,11 +59,11 @@ local M = {}
 ---@field keep boolean the Gap before the leaf keeps its text
 ---@field spaces integer the spaces of the Gap before the leaf, when it has no line feed
 
---- The leaves of the tree in text order, and the index of each Block's first leaf.
+--- The leaves of the tree in text order, and the indexes of each Block's first and last leaf.
 ---@param root codestyle.Block
----@return codestyle.Leaf[], table<codestyle.Block, integer>
+---@return codestyle.Leaf[], table<codestyle.Block, integer>, table<codestyle.Block, integer>
 local function collect(root)
-  local leaves, first_leaf = {}, {}
+  local leaves, first_leaf, last_leaf = {}, {}, {}
 
   ---@param block codestyle.Block
   ---@param owner? codestyle.Block
@@ -62,6 +74,7 @@ local function collect(root)
     first_leaf[block] = #leaves + 1
     if #block.children == 0 then
       table.insert(leaves, { block = block, owner = owner, left = left, chain = chain })
+      last_leaf[block] = #leaves
       return
     end
     for index, child in ipairs(block.children) do
@@ -71,10 +84,11 @@ local function collect(root)
         walk(child, block, block.children[index - 1], {})
       end
     end
+    last_leaf[block] = #leaves
   end
 
   walk(root, nil, nil, {})
-  return leaves, first_leaf
+  return leaves, first_leaf, last_leaf
 end
 
 --- The display width of text that starts at column 0.
@@ -131,7 +145,7 @@ end
 ---@param options codestyle.LayoutOptions
 ---@return codestyle.Edit[]
 function M.edits(root, lines, options)
-  local leaves, first_leaf = collect(root)
+  local leaves, first_leaf, last_leaf = collect(root)
 
   ---@param leaf codestyle.Leaf
   ---@return integer start_row, integer start_col, integer end_row, integer end_col
@@ -153,6 +167,7 @@ function M.edits(root, lines, options)
 
   -- What does not change between passes.
   local first_member = {} ---@type table<codestyle.Wrap, integer>
+  local dependents = {} ---@type integer[] leaves whose Gap depends on its parent
   for index, leaf in ipairs(leaves) do
     local start_row, start_col = range(leaf)
     leaf.fixed_indent = touches(start_row, 0, start_row, start_col)
@@ -168,6 +183,9 @@ function M.edits(root, lines, options)
       end
       if not leaf.fixed_gap then
         leaf.spacing = options.spacing(leaf.owner, leaf.left, leaf.chain[1])
+        if leaf.spacing and leaf.spacing.depends_on_parent then
+          table.insert(dependents, index)
+        end
       end
     end
     leaf.wraps = {}
@@ -185,6 +203,8 @@ function M.edits(root, lines, options)
 
   local breaks = {} ---@type table<integer, true> leaves that a wrap if long puts on a new line
   local chopped = {} ---@type table<codestyle.Wrap, true> chop-down groups that do not fit
+  local dependent_breaks = {} ---@type table<integer, true> leaves on a new line because their parent has 2 or more lines
+  local wrapping = #dependents == 0 -- whether a line that passes the right margin records a wrap
   local anchors = {} ---@type table<codestyle.Alignment, integer> columns of backward-shift groups
 
   --- The line feeds of the Gap before a leaf.
@@ -202,7 +222,7 @@ function M.edits(root, lines, options)
     end
     line_feeds = math.max(line_feeds, spacing.min_line_feeds)
     if line_feeds == 0 then
-      local wrapped = breaks[index]
+      local wrapped = breaks[index] or dependent_breaks[index]
       for _, wrap in ipairs(leaf.wraps) do
         wrapped = wrapped or chopped[wrap]
       end
@@ -291,7 +311,7 @@ function M.edits(root, lines, options)
         col = width(lines[end_row + 1]:sub(1, end_col), options.indent(leaf.block).tab_size)
       end
 
-      if col > options.right_margin(leaf.block) and start_row == end_row then
+      if wrapping and col > options.right_margin(leaf.block) and start_row == end_row then
         for candidate = index, line_first + 1, -1 do
           local wrap = leaves[candidate].wraps[#leaves[candidate].wraps]
           if wrap and places[candidate].line_feeds == 0 then
@@ -308,11 +328,38 @@ function M.edits(root, lines, options)
     return places, widest
   end
 
+  --- Records the dependent line breaks that the places of a finished pass ask
+  --- for. Returns whether there is a new one.
+  ---@param places codestyle.Place[]
+  ---@return boolean
+  local function add_dependent_breaks(places)
+    local added = false
+    for _, index in ipairs(dependents) do
+      if not dependent_breaks[index] then
+        local parent = leaves[index].owner --[[@as codestyle.Block]]
+        local first, last = places[first_leaf[parent]], last_leaf[parent]
+        local start_row, _, end_row = range(leaves[last])
+        local multiline = places[last].line + end_row - start_row > first.line
+        if multiline or places[last - 1].col - first.col > MAX_ONE_LINE_WIDTH then
+          dependent_breaks[index] = true
+          added = true
+        end
+      end
+    end
+    return added
+  end
+
   local places ---@type codestyle.Place[]?
   repeat
     local widest
     places, widest = pass()
-    if places then
+    if places and add_dependent_breaks(places) then
+      breaks = {}
+      places = nil
+    elseif places and not wrapping then
+      wrapping = true
+      places = nil
+    elseif places then
       for alignment, column in pairs(widest) do
         if alignment.backward_shift and column > (anchors[alignment] or -1) then
           anchors[alignment] = column

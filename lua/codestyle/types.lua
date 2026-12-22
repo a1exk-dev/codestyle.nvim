@@ -188,6 +188,7 @@
 ---@field fields? string[] field names
 --- The Spacing of the Gap between two adjacent children of `parent`, or nil to
 --- leave the Gap to the next rule. The first rule that gives a Spacing wins.
+--- Its line break can depend on `parent`: see `depends_on_parent` of `codestyle.Spacing`.
 --- `require('codestyle.spacing_builder')` writes such rules.
 ---@field spacing? fun(parent: codestyle.Block, left: codestyle.Block, right: codestyle.Block, values: codestyle.Values): codestyle.Spacing?
 --- The Indent of a child that the template merge puts under `parent`, also a

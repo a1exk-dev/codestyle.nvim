@@ -1,6 +1,7 @@
 -- The Engine's layout of one language (ADR-0002, ADR-0007): Spacing through
 -- `SpacingBuilder`, Indent, continuation indent, Wrap and Alignment, on the
--- fake `lua` plugin, through real buffers.
+-- fake `lua` plugin, and the line breaks that depend on a container on the
+-- fake `tables` plugin, through real buffers.
 
 local H = dofile('tests/helpers.lua')
 local expect = MiniTest.expect
@@ -10,7 +11,7 @@ local child = H.new_child()
 local T = MiniTest.new_set({
   hooks = {
     pre_case = function()
-      child:setup()
+      child:setup({ plugins = { 'codestyle-lua.nvim', 'codestyle-tables.nvim' } })
     end,
     post_case = function()
       child:teardown()
@@ -130,6 +131,89 @@ T['Wrap']['a line that fits is not wrapped, and kept line breaks stay'] = functi
   local lines = { 'foo(aaaa,', '        bbbb, cccc)' }
 
   expect.equality(format({ wrap = { call_arguments = 'chop_down', hard_wrap_at = 20 } }, lines), lines)
+end
+
+T['Dependent line break'] = MiniTest.new_set()
+
+for _, row in ipairs({
+  {
+    name = 'a kept line break in the container adds the breaks at its ends',
+    lines = { 'x = {a,', 'b}' },
+    expected = { 'x = {', '    a,', '    b', '}' },
+  },
+  {
+    name = 'a wrap if long adds them, and the items then fill the new lines',
+    wrap = { items = 'if_long' },
+    lines = { 'x = {aaaa, bbbb, cccc}' },
+    expected = { 'x = {', '    aaaa, bbbb, cccc', '}' },
+  },
+  {
+    name = 'a chop down if long adds them',
+    wrap = { items = 'chop_down' },
+    lines = { 'x = {aaaa, bbbb, cccc}' },
+    expected = { 'x = {', '    aaaa,', '    bbbb,', '    cccc', '}' },
+  },
+  {
+    name = 'the breaks from the text come before a chop down if long',
+    wrap = { items = 'chop_down' },
+    lines = { 'x = {aaaa, bbbb, ccc,', 'd}' },
+    expected = { 'x = {', '    aaaa, bbbb, ccc,', '    d', '}' },
+  },
+  {
+    name = 'a break in a nested container counts for each container around it, not for its siblings',
+    lines = { 'x = {{a}, {b,', 'c}}' },
+    expected = { 'x = {', '    {a}, {', '        b,', '        c', '    }', '}' },
+  },
+  {
+    name = 'a wrap in a nested container counts for the container around it',
+    wrap = { items = 'if_long' },
+    lines = { 'x = {{aaaaaa, bbbbbb, cccc}}' },
+    expected = { 'x = {', '    {', '        aaaaaa,', '        bbbbbb, cccc', '    }', '}' },
+  },
+  {
+    name = 'a Block on 2 lines counts',
+    lines = { 'x = {--[[a', ']] b}' },
+    expected = { 'x = {', '    --[[a', ']] b', '}' },
+  },
+  {
+    name = 'a container on one line gets the spaces only',
+    spaces = { within_braces = true },
+    lines = { 'x = {a,b}' },
+    expected = { 'x = { a, b }' },
+  },
+  {
+    name = 'a line break that the Spacing joins does not count',
+    wrap = { keep_line_breaks = false },
+    lines = { 'x = {', 'a,', 'b', '}' },
+    expected = { 'x = {a, b}' },
+  },
+  {
+    name = 'an empty container on one line stays there',
+    lines = { 'x = { }' },
+    expected = { 'x = {}' },
+  },
+  {
+    name = 'a container past the right margin with no Wrap stays on one line',
+    lines = { 'x = {aaaa, bbbb, cccc}' },
+    expected = { 'x = {aaaa, bbbb, cccc}' },
+  },
+  {
+    name = 'a container that is too long for any right margin counts',
+    lines = { 'x = {' .. ('a'):rep(1000) .. ', b}' },
+    expected = { 'x = {', '    ' .. ('a'):rep(1000) .. ', b', '}' },
+  },
+}) do
+  T['Dependent line break'][row.name] = function()
+    local wrap = vim.tbl_extend('force', { hard_wrap_at = 20 }, row.wrap or {})
+    child:write_global({ version = 1, languages = { tables = { wrap = wrap, spaces = row.spaces } } })
+    local buf = child:open_buffer({ filetype = 'tables', lines = row.lines })
+
+    child:format({ buf = buf })
+    expect.equality(child:lines(buf), row.expected)
+    child:format({ buf = buf })
+    expect.equality(child:lines(buf), row.expected)
+    expect.equality(child:notices(), {})
+  end
 end
 
 T['Alignment'] = MiniTest.new_set()

@@ -14,7 +14,6 @@
 -- Upstream reads Option values when the builder is made. A plugin keeps no
 -- state between runs (ADR-0007), so here every count and condition is a value
 -- or a function of the Option values, read when a rule is called.
--- Not ported: `parentDependentLFSpacing`.
 
 local spacing = require('codestyle.spacing')
 
@@ -45,9 +44,9 @@ local spacing = require('codestyle.spacing')
 
 --- Ends a rule: what the Gaps that the rule matches get.
 ---@class codestyle.SpacingRuleBuilder
----@field spaces fun(count: codestyle.ValueOf): codestyle.SpacingBuilder
+---@field spaces fun(count: codestyle.ValueOf, depends_on_parent?: codestyle.ValueOf): codestyle.SpacingBuilder with `depends_on_parent`, a line break when the parent Block is on 2 or more lines
 ---@field none fun(): codestyle.SpacingBuilder
----@field space_if fun(option: codestyle.ValueOf): codestyle.SpacingBuilder one space when true, none when false
+---@field space_if fun(option: codestyle.ValueOf, depends_on_parent?: codestyle.ValueOf): codestyle.SpacingBuilder one space when true, none when false; `depends_on_parent` as in `spaces`
 ---@field spacing fun(min_spaces: codestyle.ValueOf, max_spaces: codestyle.ValueOf, min_line_feeds: codestyle.ValueOf, keep_line_breaks: codestyle.ValueOf, keep_blank_lines: codestyle.ValueOf): codestyle.SpacingBuilder
 ---@field blank_lines fun(count: codestyle.ValueOf): codestyle.SpacingBuilder at least `count` blank lines
 ---@field line_break_in_code fun(): codestyle.SpacingBuilder
@@ -147,10 +146,17 @@ function M.new(opts)
       end)
     end
 
-    function rule.spaces(count)
+    function rule.spaces(count, depends_on_parent)
       return add(function(values)
         local n = read(count, values)
-        return spacing.create(n, n, 0, keep_line_breaks(values), read(opts.keep_blank_lines, values))
+        return spacing.create(
+          n,
+          n,
+          0,
+          keep_line_breaks(values),
+          read(opts.keep_blank_lines, values),
+          read(depends_on_parent, values)
+        )
       end)
     end
 
@@ -158,10 +164,10 @@ function M.new(opts)
       return rule.spaces(0)
     end
 
-    function rule.space_if(option)
+    function rule.space_if(option, depends_on_parent)
       return rule.spaces(function(values)
         return read(option, values) and 1 or 0
-      end)
+      end, depends_on_parent)
     end
 
     function rule.blank_lines(count)
