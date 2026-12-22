@@ -62,6 +62,10 @@ return {
     .before(',')
     .none()
     .after(',')
-    .spaces(1)
+    .spacing(1, 1, function(values)
+      return values.blank_lines.after_comma + 1
+    end, function(values)
+      return values.wrap.keep_line_breaks
+    end)
     .rules(),
 }

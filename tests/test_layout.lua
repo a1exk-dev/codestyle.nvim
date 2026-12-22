@@ -270,6 +270,13 @@ for _, row in ipairs({
     expected = { 'x = {aaaa, bbbb, cccc}' },
   },
   {
+    name = 'the blank lines that a one-line Gap gets have the indent of the next line, with that Option on',
+    indent = { keep_on_empty_lines = true },
+    blank_lines = { after_comma = 2 },
+    lines = { 'x = {a,b}' },
+    expected = { 'x = {', '    a,', '    ', '    ', '    b', '}' },
+  },
+  {
     name = 'a container that is too long for any right margin counts',
     lines = { 'x = {' .. ('a'):rep(1000) .. ', b}' },
     expected = { 'x = {', '    ' .. ('a'):rep(1000) .. ', b', '}' },
@@ -277,7 +284,8 @@ for _, row in ipairs({
 }) do
   T['Dependent line break'][row.name] = function()
     local wrap = vim.tbl_extend('force', { hard_wrap_at = 20 }, row.wrap or {})
-    child:write_global({ version = 1, languages = { tables = { wrap = wrap, spaces = row.spaces } } })
+    local values = { wrap = wrap, spaces = row.spaces, indent = row.indent, blank_lines = row.blank_lines }
+    child:write_global({ version = 1, languages = { tables = values } })
     local buf = child:open_buffer({ filetype = 'tables', lines = row.lines })
 
     child:format({ buf = buf })
