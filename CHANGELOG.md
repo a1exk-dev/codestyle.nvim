@@ -17,6 +17,7 @@
 ### Fixed
 
 - Save an imported Arrangement rule with no conditions as `{}`, not as `[]` ([#147](https://github.com/a1exk-dev/codestyle.nvim/pull/147)) (Aliaksandr Katkou)
+- Keep up to `keep_blank_lines` blank lines in a Gap whose Spacing has `keep_line_breaks = false`, as IntelliJ does (Aliaksandr Katkou)
 
 ## [0.2.0] - 2026-11-18
 
