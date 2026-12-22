@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Judge the cases of a Flagged Option in `codestyle.testing` as all others: the run ignores `flagged`, and only `expected_failures` permits a failure (Aliaksandr Katkou)
+
+### Removed
+
+- Remove `corpus_dir` from `codestyle.testing`, with its checks of Behaviour Records, Arrangement cases and Presets, and its `skip` verdict (Aliaksandr Katkou)
+
 ## [0.2.0] - 2026-11-18
 
 ### Added

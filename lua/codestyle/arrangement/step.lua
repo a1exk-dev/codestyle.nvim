@@ -12,7 +12,7 @@ local text = require('codestyle.text')
 ---@alias codestyle.ArrangementMode
 ---| 'auto' rearrange the languages whose Arrangement is enabled
 ---| 'force' rearrange every language, as `:Codestyle arrange`
----| 'off' never rearrange, as for the formatter's Behaviour Records
+---| 'off' never rearrange, only format
 ---| 'only' rearrange every language and format nothing, as PhpStorm's Rearrange Code
 
 ---@class codestyle.ArrangementStepRequest

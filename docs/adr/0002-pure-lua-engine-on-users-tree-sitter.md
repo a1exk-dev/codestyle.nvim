@@ -12,7 +12,7 @@ The Core owns one formatting engine, written in pure Lua. It ports IntelliJ's bl
 
 ## Consequences
 
-- The Shell Script Language Plugin runs the user's `shfmt` through `formatter.format(ctx)` (ADR-0007), with the text on stdin. So Shell Script can neither host nor be embedded. We never ship, download or compile `shfmt`. When it is missing, Shell Script is not formatted, with one warning, as for a missing parser. Its golden tests are the IDE-verified outputs of the Research Corpus, run with `shfmt` in the plugin's CI.
+- The Shell Script Language Plugin runs the user's `shfmt` through `formatter.format(ctx)` (ADR-0007), with the text on stdin. So Shell Script can neither host nor be embedded. We never ship, download or compile `shfmt`. When it is missing, Shell Script is not formatted, with one warning, as for a missing parser. Its tests are hand-written cases, run with `shfmt` in the plugin's CI (amended by [home ADR-0011](https://github.com/a1exk-dev/codestyle-home/blob/main/docs/adr/0011-no-public-repo-keeps-the-research-corpus.md)).
 - A Language Plugin cannot fix the version of the user's parser. Each rule names the parser nodes it needs. When a node is missing, the engine skips that rule, formats the rest, and warns the user.
 - A language that has no parser in the user's setup (for example Less, Sass and Gherkin, which are not in nvim-treesitter) is not formatted.
 - Code inside and around an `ERROR` or `MISSING` node keeps its text. The rest of the file is formatted.

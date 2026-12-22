@@ -51,7 +51,7 @@ A separate Neovim plugin that supplies one language's Tabs, Options, Preview sam
 _Avoid_: Language module, provider
 
 **Flagged Option**:
-An Option that a Language Plugin offers although its output does not match all of its Behaviour Records. The Menu marks it, and its tests are expected to fail.
+An Option that a Language Plugin offers although its output differs from PhpStorm's. The Menu marks it, and its tests must pass.
 _Avoid_: Approximate option, partial option
 
 **Preset**:
@@ -100,7 +100,7 @@ _Avoid_: Grouping, Group (reserved for the Menu)
 The PhpStorm 2026.2.3 Code Style reference in `~/Projects/phpstorm-editorconfig/`: every option, its UI place, values, defaults, and observed behaviour.
 
 **Behaviour Record**:
-A Research Corpus entry with PhpStorm's formatter output for one option and value on targeted inputs. Our formatter's output must match it.
+A Research Corpus entry with PhpStorm's formatter output for one option and value on targeted inputs. No public repo keeps a Behaviour Record or tests against it ([home ADR-0011](https://github.com/a1exk-dev/codestyle-home/blob/main/docs/adr/0011-no-public-repo-keeps-the-research-corpus.md)).
 
 **Scheme XML**:
 PhpStorm's own file format for a Code Style, such as `.idea/codeStyles/Project.xml`. It is the only PhpStorm format we import.
