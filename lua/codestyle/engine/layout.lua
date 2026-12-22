@@ -23,7 +23,10 @@
 --
 -- Each Block has its own indent Options (ADR-0008): an Indent counts with the
 -- Options of its Block, and a line's indent is written with the tab Options
--- of the line's first leaf.
+-- of the line's first leaf. The blank lines of the Gap before that leaf get
+-- the same indent, or none, as its Block asks (ADR-0018). Each is its own
+-- edit when the Gap keeps its line feeds, so a read-only part or a range
+-- keeps only its own lines.
 
 local M = {}
 
@@ -35,6 +38,7 @@ local MAX_ONE_LINE_WIDTH = 1000
 ---@class codestyle.LayoutOptions
 ---@field spacing fun(parent: codestyle.Block, left: codestyle.Block, right: codestyle.Block): codestyle.Spacing?
 ---@field indent fun(block: codestyle.Block): codestyle.IndentOptions the indent Options of the Block (ADR-0008)
+---@field keep_indents fun(block: codestyle.Block): boolean whether the blank lines before the Block get its indent (ADR-0018)
 ---@field right_margin fun(block: codestyle.Block): integer the widest a line of the Block may be, in display columns
 ---@field read_only codestyle.ReadOnly the text that must not change
 
@@ -397,22 +401,26 @@ function M.edits(root, lines, options)
       _, _, prev_end_row, prev_end_col = range(leaves[index - 1])
     end
     local old = leaf.old_line_feeds
+    local indent = render(place.col, options.indent(leaf.block))
+    local blank = options.keep_indents(leaf.block) and indent or ''
+    local line_feeds = '\n' .. (blank .. '\n'):rep(place.line_feeds - 1)
     if place.line_feeds > 0 and old > 0 or index == 1 then
       if place.line_feeds ~= old then
-        edit(prev_end_row, prev_end_col, start_row, 0, ('\n'):rep(place.line_feeds))
+        edit(prev_end_row, prev_end_col, start_row, 0, line_feeds)
+      else
+        for row = index == 1 and 0 or prev_end_row + 1, start_row - 1 do
+          local line = lines[row + 1]
+          if line:match('^%s*$') and not touches(row, 0, row, #line) then
+            edit(row, 0, row, #line, blank)
+          end
+        end
       end
       if not leaf.fixed_indent then
-        edit(start_row, 0, start_row, start_col, render(place.col, options.indent(leaf.block)))
+        edit(start_row, 0, start_row, start_col, indent)
       end
     elseif place.line_feeds > 0 then
       -- A new line in a Gap that had none.
-      edit(
-        prev_end_row,
-        prev_end_col,
-        start_row,
-        start_col,
-        ('\n'):rep(place.line_feeds) .. render(place.col, options.indent(leaf.block))
-      )
+      edit(prev_end_row, prev_end_col, start_row, start_col, line_feeds .. indent)
     elseif not place.keep then
       edit(prev_end_row, prev_end_col, start_row, start_col, (' '):rep(place.spaces))
     end

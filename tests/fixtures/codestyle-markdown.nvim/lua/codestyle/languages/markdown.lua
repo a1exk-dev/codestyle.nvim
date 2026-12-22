@@ -14,6 +14,7 @@ return {
   options = {
     { key = 'indent.size', type = 'integer', min = 0, max = 32, default = 4, label = 'Indent' },
     { key = 'indent.use_tab', type = 'boolean', default = false, label = 'Use tab character' },
+    { key = 'indent.keep_on_empty_lines', type = 'boolean', default = false, label = 'Keep indents on empty lines' },
     {
       key = 'indent.same_in_whole_file',
       type = 'boolean',
@@ -21,6 +22,7 @@ return {
       label = 'Use the same indent in fenced code',
     },
   },
+  keep_indents_on_empty_lines = 'indent.keep_on_empty_lines',
   on_marker_in_region = true,
   formatter = 'codestyle.languages.markdown.formatter',
 }
