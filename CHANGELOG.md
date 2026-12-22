@@ -8,7 +8,7 @@
 
 ### Added
 
-- Add import cases to `codestyle.testing`: a case folder with a hand-written `scheme.xml` checks the `scheme` module of a Language Plugin ([#000](https://github.com/a1exk-dev/codestyle.nvim/pull/000)) (Aliaksandr Katkou)
+- Add import cases to `codestyle.testing`: a case folder with a hand-written `scheme.xml` checks the `scheme` module of a Language Plugin ([#147](https://github.com/a1exk-dev/codestyle.nvim/pull/147)) (Aliaksandr Katkou)
 
 ### Removed
 
@@ -16,7 +16,7 @@
 
 ### Fixed
 
-- Save an imported Arrangement rule with no conditions as `{}`, not as `[]` ([#000](https://github.com/a1exk-dev/codestyle.nvim/pull/000)) (Aliaksandr Katkou)
+- Save an imported Arrangement rule with no conditions as `{}`, not as `[]` ([#147](https://github.com/a1exk-dev/codestyle.nvim/pull/147)) (Aliaksandr Katkou)
 
 ## [0.2.0] - 2026-11-18
 
