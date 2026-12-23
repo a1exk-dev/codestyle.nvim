@@ -102,10 +102,28 @@ T['real buffer']['a text that the first parser reads costs no second parse'] = f
   expect.equality(child.lua_get('_G.used'), { lua = true })
 end
 
-T['real buffer']['a next parser that does not load leaves the first one in use'] = function()
+--- Puts a `bad_parser` that does not load on the runtimepath.
+local function add_bad_parser()
   local dir = child.paths.root .. '/bad'
   child:write_file(dir .. '/parser/bad_parser.so', 'not a library')
   child.lua('vim.opt.runtimepath:append(...)', { dir })
+end
+
+T['real buffer']['a next parser that does not load counts as not installed after a missing one'] = function()
+  add_bad_parser()
+
+  expect.equality(format('badonly', { 'x=1' }), { 'x=1' })
+  expect.equality(child:notices(), {
+    {
+      level = H.levels.WARN,
+      message = 'codestyle: codestyle-twoparsers.nvim has no Tree-sitter parser for this buffer;'
+        .. ' install one of: no_such_parser, bad_parser',
+    },
+  })
+end
+
+T['real buffer']['a next parser that does not load leaves the first one in use'] = function()
+  add_bad_parser()
 
   expect.equality(format('badfallback', { 'x=1' }), { 'x = 1' })
   expect.equality(#child:notices(), 1)

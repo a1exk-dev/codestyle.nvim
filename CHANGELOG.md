@@ -28,6 +28,7 @@
 - Keep up to `keep_blank_lines` blank lines in a Gap whose Spacing has `keep_line_breaks = false`, as IntelliJ does ([#148](https://github.com/a1exk-dev/codestyle.nvim/pull/148)) (Aliaksandr Katkou)
 - Let a Wrap break a Gap that has no Spacing, such as the Gap after a comment. Before, a line that was too long there made the format run never end ([#148](https://github.com/a1exk-dev/codestyle.nvim/pull/148)) (Aliaksandr Katkou)
 - Drop the shift of aligned Blocks when a Wrap then puts them on other lines, so a second format does not remove extra spaces ([#148](https://github.com/a1exk-dev/codestyle.nvim/pull/148)) (Aliaksandr Katkou)
+- Count a fallback parser that does not load as not installed when the parsers before it are missing: the user gets the notice about the parsers, not an error ([#148](https://github.com/a1exk-dev/codestyle.nvim/pull/148)) (Aliaksandr Katkou)
 
 ## [0.2.0] - 2026-11-18
 
