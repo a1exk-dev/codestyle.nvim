@@ -294,6 +294,150 @@ T['Wrap']['a line that fits is not wrapped, and kept line breaks stay'] = functi
   expect.equality(format({ wrap = { call_arguments = 'chop_down', hard_wrap_at = 20 } }, lines), lines)
 end
 
+T['Wrap types'] = MiniTest.new_set()
+
+local too_long = { 'x = {aaaa, {bbbb, cccc, dddd, eeee}}' }
+local all_on_own_lines =
+  { 'x = {', '    aaaa,', '    {', '        bbbb,', '        cccc,', '        dddd,', '        eeee', '    }', '}' }
+local nested_on_own_lines =
+  { 'x = {', '    aaaa, {', '        bbbb,', '        cccc,', '        dddd,', '        eeee', '    }', '}' }
+local nested_filled = { 'x = {', '    aaaa,', '    {', '        bbbb, cccc,', '        dddd, eeee', '    }', '}' }
+
+for _, row in ipairs({
+  {
+    name = 'wrap always starts a line at each member but the first',
+    wrap = { items = 'always', braces = false },
+    lines = { 'x = {a, b, c}' },
+    expected = { 'x = {a,', '    b,', '    c}' },
+  },
+  {
+    name = 'wrap always starts a line at the first member with wrap_first',
+    wrap = { items = 'always', first_item = true, braces = false },
+    lines = { 'x = {a, b, c}' },
+    expected = { 'x = {', '    a,', '    b,', '    c}' },
+  },
+  {
+    name = 'wrap always breaks a Gap with no Spacing',
+    wrap = { items = 'always' },
+    lines = { 'x = {a, --[[c]] b}' },
+    expected = { 'x = {', '    a,', '    --[[c]]', '    b', '}' },
+  },
+  {
+    name = 'wrap if long breaks a Gap with no Spacing',
+    wrap = { items = 'if_long', braces = false },
+    lines = { 'x = {aaaa, --[[c]] bbbb}' },
+    expected = { 'x = {aaaa, --[[c]]', '    bbbb}' },
+  },
+  {
+    name = 'a Gap with no Spacing keeps its line breaks and blank lines',
+    wrap = { items = 'always', keep_line_breaks = false },
+    lines = { 'x = {a, --[[c]]', '', '', 'b}' },
+    expected = { 'x = {', '    a,', '    --[[c]]', '', '', '    b', '}' },
+  },
+  {
+    name = 'a nested break from a Wrap chops the outer group',
+    wrap = { items = 'chop_down', nested_items = 'always', hard_wrap_at = 120 },
+    lines = { 'x = {a, {b, c}, d}' },
+    expected = { 'x = {', '    a,', '    {', '        b,', '        c', '    },', '    d', '}' },
+  },
+  {
+    name = 'a nested break from the input does not chop the outer group',
+    wrap = { items = 'chop_down', nested_items = 'always', hard_wrap_at = 120 },
+    lines = { 'x = {a, {b,', 'c}, d}' },
+    expected = { 'x = {', '    a, {', '        b,', '        c', '    }, d', '}' },
+  },
+  {
+    name = 'a nested break from a Wrap does not break an outer wrap if long',
+    wrap = { items = 'if_long', nested_items = 'always', braces = false, hard_wrap_at = 120 },
+    lines = { 'x = {a, {b, c}, d}' },
+    expected = { 'x = {a, {b,', '    c}, d}' },
+  },
+  {
+    name = 'the outer container breaks first',
+    wrap = { items = 'if_long', hard_wrap_at = 27 },
+    lines = { 'x = {{aaaa, bbbb}, {cccc, dddd}}' },
+    expected = { 'x = {', '    {aaaa, bbbb},', '    {cccc, dddd}', '}' },
+  },
+  {
+    name = 'the nested container also breaks when it is too long for its own line',
+    wrap = { items = 'if_long', braces = false },
+    lines = too_long,
+    expected = { 'x = {aaaa,', '    {bbbb, cccc,', '        dddd, eeee}}' },
+  },
+  {
+    name = 'a member that is too long for its own line chops its group',
+    wrap = { items = 'chop_down' },
+    lines = { 'x = {a, b,', 'cccccccccccccccccccc}' },
+    expected = { 'x = {', '    a,', '    b,', '    cccccccccccccccccccc', '}' },
+  },
+  {
+    name = 'wrap if long in wrap if long',
+    wrap = { items = 'if_long', nested_items = 'if_long' },
+    lines = too_long,
+    expected = { 'x = {', '    aaaa, {', '        bbbb, cccc,', '        dddd, eeee', '    }', '}' },
+  },
+  {
+    name = 'chop down if long in wrap if long',
+    wrap = { items = 'if_long', nested_items = 'chop_down' },
+    lines = too_long,
+    expected = nested_on_own_lines,
+  },
+  {
+    name = 'wrap always in wrap if long',
+    wrap = { items = 'if_long', nested_items = 'always' },
+    lines = too_long,
+    expected = nested_on_own_lines,
+  },
+  {
+    name = 'wrap if long in chop down if long',
+    wrap = { items = 'chop_down', nested_items = 'if_long' },
+    lines = too_long,
+    expected = nested_filled,
+  },
+  {
+    name = 'chop down if long in chop down if long',
+    wrap = { items = 'chop_down', nested_items = 'chop_down' },
+    lines = too_long,
+    expected = all_on_own_lines,
+  },
+  {
+    name = 'wrap always in chop down if long',
+    wrap = { items = 'chop_down', nested_items = 'always' },
+    lines = too_long,
+    expected = all_on_own_lines,
+  },
+  {
+    name = 'wrap if long in wrap always',
+    wrap = { items = 'always', nested_items = 'if_long' },
+    lines = too_long,
+    expected = nested_filled,
+  },
+  {
+    name = 'chop down if long in wrap always',
+    wrap = { items = 'always', nested_items = 'chop_down' },
+    lines = too_long,
+    expected = all_on_own_lines,
+  },
+  {
+    name = 'wrap always in wrap always',
+    wrap = { items = 'always', nested_items = 'always' },
+    lines = too_long,
+    expected = all_on_own_lines,
+  },
+}) do
+  T['Wrap types'][row.name] = function()
+    local wrap = vim.tbl_extend('force', { hard_wrap_at = 20 }, row.wrap)
+    child:write_global({ version = 1, languages = { tables = { wrap = wrap } } })
+    local buf = child:open_buffer({ filetype = 'tables', lines = row.lines })
+
+    child:format({ buf = buf })
+    expect.equality(child:lines(buf), row.expected)
+    child:format({ buf = buf })
+    expect.equality(child:lines(buf), row.expected)
+    expect.equality(child:notices(), {})
+  end
+end
+
 T['Dependent line break'] = MiniTest.new_set()
 
 for _, row in ipairs({
