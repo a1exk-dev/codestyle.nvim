@@ -45,6 +45,17 @@ local function format(lua, lines, general)
   return child:lines(buf)
 end
 
+--- Formats two times and checks that the second run changes nothing.
+---@param case { filetype: string, languages: table, lines: string[], range?: integer[], expected: string[] } `languages` is written as JSON, so an empty one is `vim.empty_dict()`
+local function expect_stable(case)
+  child:write_global({ version = 1, languages = case.languages })
+  local buf = child:open_buffer({ filetype = case.filetype, lines = case.lines })
+  for _ = 1, 2 do
+    child:format({ buf = buf, range = case.range })
+    expect.equality(child:lines(buf), case.expected)
+  end
+end
+
 T['Spacing'] = MiniTest.new_set()
 
 T['Spacing']['a rule written with SpacingBuilder applies'] = function()
@@ -113,14 +124,12 @@ for _, row in ipairs({
   },
 }) do
   T['Spacing']['a Gap with keep_line_breaks = false ' .. row.name] = function()
-    child:write_global({ version = 1, languages = { joins = { gap = row.gap } } })
-    local buf = child:open_buffer({ filetype = 'joins', lines = row.lines })
-
-    child:format({ buf = buf })
-    expect.equality(child:lines(buf), row.expected)
-
-    child:format({ buf = buf })
-    expect.equality(child:lines(buf), row.expected)
+    expect_stable({
+      filetype = 'joins',
+      languages = { joins = { gap = row.gap } },
+      lines = row.lines,
+      expected = row.expected,
+    })
     expect.equality(child:notices(), {})
   end
 end
@@ -239,13 +248,8 @@ end
 T['Indent']['a Block does not count the Indent of its first child for the next ones'] = function()
   local lines = { 'if a then', 'if b then', 'f()', 'g()', 'end', 'h()', 'end' }
   local expected = { 'if a then', '    if b then', '        f()', '        g()', '    end', '    h()', 'end' }
-  local buf = child:open_buffer({ filetype = 'luabody', lines = lines })
 
-  child:format({ buf = buf })
-  expect.equality(child:lines(buf), expected)
-
-  child:format({ buf = buf })
-  expect.equality(child:lines(buf), expected)
+  expect_stable({ filetype = 'luabody', languages = vim.empty_dict(), lines = lines, expected = expected })
   expect.equality(child:notices(), {})
 end
 
@@ -427,13 +431,12 @@ for _, row in ipairs({
 }) do
   T['Wrap types'][row.name] = function()
     local wrap = vim.tbl_extend('force', { hard_wrap_at = 20 }, row.wrap)
-    child:write_global({ version = 1, languages = { tables = { wrap = wrap } } })
-    local buf = child:open_buffer({ filetype = 'tables', lines = row.lines })
-
-    child:format({ buf = buf })
-    expect.equality(child:lines(buf), row.expected)
-    child:format({ buf = buf })
-    expect.equality(child:lines(buf), row.expected)
+    expect_stable({
+      filetype = 'tables',
+      languages = { tables = { wrap = wrap } },
+      lines = row.lines,
+      expected = row.expected,
+    })
     expect.equality(child:notices(), {})
   end
 end
@@ -443,88 +446,91 @@ T['Dependent line break'] = MiniTest.new_set()
 for _, row in ipairs({
   {
     name = 'a kept line break in the container adds the breaks at its ends',
+    values = {},
     lines = { 'x = {a,', 'b}' },
     expected = { 'x = {', '    a,', '    b', '}' },
   },
   {
     name = 'a wrap if long adds them, and the items then fill the new lines',
-    wrap = { items = 'if_long' },
+    values = { wrap = { items = 'if_long' } },
     lines = { 'x = {aaaa, bbbb, cccc}' },
     expected = { 'x = {', '    aaaa, bbbb, cccc', '}' },
   },
   {
     name = 'a chop down if long adds them',
-    wrap = { items = 'chop_down' },
+    values = { wrap = { items = 'chop_down' } },
     lines = { 'x = {aaaa, bbbb, cccc}' },
     expected = { 'x = {', '    aaaa,', '    bbbb,', '    cccc', '}' },
   },
   {
     name = 'the breaks from the text come before a chop down if long',
-    wrap = { items = 'chop_down' },
+    values = { wrap = { items = 'chop_down' } },
     lines = { 'x = {aaaa, bbbb, ccc,', 'd}' },
     expected = { 'x = {', '    aaaa, bbbb, ccc,', '    d', '}' },
   },
   {
     name = 'a break in a nested container counts for each container around it, not for its siblings',
+    values = {},
     lines = { 'x = {{a}, {b,', 'c}}' },
     expected = { 'x = {', '    {a}, {', '        b,', '        c', '    }', '}' },
   },
   {
     name = 'a wrap in a nested container counts for the container around it',
-    wrap = { items = 'if_long' },
+    values = { wrap = { items = 'if_long' } },
     lines = { 'x = {{aaaaaa, bbbbbb, cccc}}' },
     expected = { 'x = {', '    {', '        aaaaaa,', '        bbbbbb, cccc', '    }', '}' },
   },
   {
     name = 'a Block on 2 lines counts',
+    values = {},
     lines = { 'x = {--[[a', ']] b}' },
     expected = { 'x = {', '    --[[a', ']] b', '}' },
   },
   {
     name = 'a container on one line gets the spaces only',
-    spaces = { within_braces = true },
+    values = { spaces = { within_braces = true } },
     lines = { 'x = {a,b}' },
     expected = { 'x = { a, b }' },
   },
   {
     name = 'a line break that the Spacing joins does not count',
-    wrap = { keep_line_breaks = false },
+    values = { wrap = { keep_line_breaks = false } },
     lines = { 'x = {', 'a,', 'b', '}' },
     expected = { 'x = {a, b}' },
   },
   {
     name = 'an empty container on one line stays there',
+    values = {},
     lines = { 'x = { }' },
     expected = { 'x = {}' },
   },
   {
     name = 'a container past the right margin with no Wrap stays on one line',
+    values = {},
     lines = { 'x = {aaaa, bbbb, cccc}' },
     expected = { 'x = {aaaa, bbbb, cccc}' },
   },
   {
     name = 'the blank lines that a one-line Gap gets have the indent of the next line, with that Option on',
-    indent = { keep_on_empty_lines = true },
-    blank_lines = { after_comma = 2 },
+    values = { indent = { keep_on_empty_lines = true }, blank_lines = { after_comma = 2 } },
     lines = { 'x = {a,b}' },
     expected = { 'x = {', '    a,', '    ', '    ', '    b', '}' },
   },
   {
     name = 'a container that is too long for any right margin counts',
+    values = {},
     lines = { 'x = {' .. ('a'):rep(1000) .. ', b}' },
     expected = { 'x = {', '    ' .. ('a'):rep(1000) .. ', b', '}' },
   },
 }) do
   T['Dependent line break'][row.name] = function()
-    local wrap = vim.tbl_extend('force', { hard_wrap_at = 20 }, row.wrap or {})
-    local values = { wrap = wrap, spaces = row.spaces, indent = row.indent, blank_lines = row.blank_lines }
-    child:write_global({ version = 1, languages = { tables = values } })
-    local buf = child:open_buffer({ filetype = 'tables', lines = row.lines })
-
-    child:format({ buf = buf })
-    expect.equality(child:lines(buf), row.expected)
-    child:format({ buf = buf })
-    expect.equality(child:lines(buf), row.expected)
+    local tables = vim.tbl_deep_extend('force', { wrap = { hard_wrap_at = 20 } }, row.values)
+    expect_stable({
+      filetype = 'tables',
+      languages = { tables = tables },
+      lines = row.lines,
+      expected = row.expected,
+    })
     expect.equality(child:notices(), {})
   end
 end
@@ -567,17 +573,6 @@ end
 
 T['blank lines'] = MiniTest.new_set()
 
---- Formats two times and checks that the second run changes nothing.
----@param row { filetype: string, languages: table, lines: string[], range?: integer[], expected: string[] }
-local function expect_stable(row)
-  child:write_global({ version = 1, languages = next(row.languages) and row.languages or vim.empty_dict() })
-  local buf = child:open_buffer({ filetype = row.filetype, lines = row.lines })
-  child:format({ buf = buf, range = row.range })
-  expect.equality(child:lines(buf), row.expected)
-  child:format({ buf = buf, range = row.range })
-  expect.equality(child:lines(buf), row.expected)
-end
-
 for _, row in ipairs({
   {
     name = 'with the Option on, a blank line gets the indent of the next line',
@@ -603,7 +598,7 @@ for _, row in ipairs({
   {
     name = 'with no such Option, stray blanks go away',
     filetype = 'luanext',
-    languages = {},
+    languages = vim.empty_dict(),
     lines = { 'f()', '    ', 'g()' },
     expected = { 'f()', '', 'g()' },
   },
@@ -657,7 +652,7 @@ for _, row in ipairs({
   {
     name = 'broken code keeps its blank lines',
     filetype = 'lua',
-    languages = {},
+    languages = vim.empty_dict(),
     lines = { 'x=1', ' ', 'y={a=1,', '  ', 'z=3' },
     expected = { 'x=1', '', 'y={a=1,', '  ', 'z=3' },
   },
@@ -672,13 +667,8 @@ T['Alignment']['a member behind an aligned container does not shift the column t
   -- `b` counts from the value of `a`, so a shift to `b` would never end.
   local lines = { 't={', 'a={', '1,', '}, b=2', '}' }
   local expected = { 't={', '    a={', '          1,', '      }, b=2', '}' }
-  local buf = child:open_buffer({ filetype = 'luabody', lines = lines })
 
-  child:format({ buf = buf })
-  expect.equality(child:lines(buf), expected)
-
-  child:format({ buf = buf })
-  expect.equality(child:lines(buf), expected)
+  expect_stable({ filetype = 'luabody', languages = vim.empty_dict(), lines = lines, expected = expected })
 end
 
 T['Alignment']['two groups that shift each other end'] = function()
@@ -686,7 +676,7 @@ T['Alignment']['two groups that shift each other end'] = function()
   -- the value of `b` is behind a comment, so each shift asks for the next one.
   expect_stable({
     filetype = 'luabody',
-    languages = {},
+    languages = vim.empty_dict(),
     lines = { 't={', 'a={', '1, --[[x]]', '},', 'b=--[[y]] 2', '}' },
     expected = { 't={', '    a={', '          1, --[[x]]', '      },', '    b=       --[[y]] 2', '}' },
   })
@@ -697,10 +687,42 @@ T['Alignment']['a member behind a moved comment does not shift the column that t
   -- value of `a`, so a shift to `b` would never end.
   expect_stable({
     filetype = 'luabody',
-    languages = {},
+    languages = vim.empty_dict(),
     lines = { 't={', 'a={1, --[[ x', '          ]] 2}, b=3', '}' },
     expected = { 't={', '    a={1, --[[ x', '              ]] 2}, b=3', '}' },
   })
+end
+
+for _, row in ipairs({
+  {
+    name = 'a lone member does not keep a column from before its line break',
+    lines = { 'x = {aa = {aaaa = 1}, bbb = 1}' },
+    expected = { 'x = {', '    aa  = {', '        aaaa = 1', '    },', '    bbb = 1', '}' },
+  },
+  {
+    name = 'a group that a Wrap chops does not keep the column of the line before the chop',
+    lines = { 'x = {a = 1, bbb = {a = {},', 'bbbbb = 11}, cc = 111}' },
+    expected = {
+      'x = {',
+      '    a   = 1,',
+      '    bbb = {',
+      '        a     = {},',
+      '        bbbbb = 11',
+      '    },',
+      '    cc  = 111',
+      '}',
+    },
+  },
+}) do
+  T['Alignment'][row.name] = function()
+    local wrap = { items = 'chop_down', first_item = true, hard_wrap_at = 20 }
+    expect_stable({
+      filetype = 'tables',
+      languages = { tables = { align = { fields = true }, wrap = wrap } },
+      lines = row.lines,
+      expected = row.expected,
+    })
+  end
 end
 
 T['inner lines'] = MiniTest.new_set()
@@ -708,88 +730,94 @@ T['inner lines'] = MiniTest.new_set()
 for _, row in ipairs({
   {
     name = 'move with the first line of a marked Block',
+    values = {},
     lines = { 'x = {', '--[[ a', '     b ]]', '}' },
     expected = { 'x = {', '    --[[ a', '         b ]]', '}' },
   },
   {
     name = 'keep their text in a Block with no mark',
-    comments = { move_inner_lines = false },
+    values = { comments = { move_inner_lines = false } },
     lines = { 'x = {', '--[[ a', '     b ]]', '}' },
     expected = { 'x = {', '    --[[ a', '     b ]]', '}' },
   },
   {
     name = 'stop at column 0 when they move to the left',
+    values = {},
     lines = { 'x = {', '        --[[ a', '  b', '      c ]]', '}' },
     expected = { 'x = {', '    --[[ a', 'b', '  c ]]', '}' },
   },
   {
     name = 'move with a Block that is not first on its line',
+    values = {},
     lines = { 'x = {', '    a,   --[[ a', '           b ]]', '}' },
     expected = { 'x = {', '    a, --[[ a', '         b ]]', '}' },
   },
   {
     name = 'get their blanks with the tab Options',
-    indent = { use_tab = true },
+    values = { indent = { use_tab = true } },
     lines = { 'x = {', '--[[ a', '  b', '    c ]]', '}' },
     expected = { 'x = {', '\t--[[ a', '\t  b', '\t\tc ]]', '}' },
   },
   {
     name = 'get tabs when the first line gets them and keeps its column',
-    indent = { use_tab = true },
+    values = { indent = { use_tab = true } },
     lines = { 'x = {', '    --[[ a', '      b ]]', '}' },
     expected = { 'x = {', '\t--[[ a', '\t  b ]]', '}' },
   },
   {
     name = 'keep their text when the Block does not move, also after a tab in the line',
+    values = {},
     lines = { 'x = {', '    "\ta", --[[ a', '\t', '  \tb ]]', '}' },
     expected = { 'x = {', '    "\ta", --[[ a', '\t', '  \tb ]]', '}' },
   },
   {
     name = 'give their new column to the text after the Block',
-    wrap = { items = 'if_long' },
+    values = { wrap = { items = 'if_long' } },
     lines = { 'x = {', '--[[ a', '         b ]] y, zz', '}' },
     expected = { 'x = {', '    --[[ a', '             b ]] y,', '    zz', '}' },
   },
   {
     name = 'keep their text outside the range',
+    values = {},
     range = { 1, 3 },
     lines = { 'x = {', '--[[ a', '  b', '  c ]]', '}' },
     expected = { 'x = {', '    --[[ a', '      b', '  c ]]', '}' },
   },
   {
     name = 'keep their text when the range starts inside the Block',
+    values = {},
     range = { 3, 5 },
     lines = { 'x = {', '--[[ a', '  b', '  c ]]', '}' },
     expected = { 'x = {', '--[[ a', '  b', '  c ]]', '}' },
   },
   {
     name = 'keep their text in a marker region',
+    values = {},
     lines = { 'x = {', '--[[ a', 'b @formatter:off', '  c', 'd @formatter:on', 'e ]]', '}' },
     expected = { 'x = {', '    --[[ a', '    b @formatter:off', '  c', 'd @formatter:on', '    e ]]', '}' },
   },
   {
     name = 'keep their text when a marker region keeps the first line',
+    values = {},
     lines = { 'x = {', '-- @formatter:off', '  a,', '--[[ @formatter:on', '  b ]]', '}' },
     expected = { 'x = {', '    -- @formatter:off', '  a,', '--[[ @formatter:on', '  b ]]', '}' },
   },
   {
     name = 'are empty when they are blank',
+    values = {},
     lines = { 'x = {', '--[[ a', '', '  ', '  b ]]', '}' },
     expected = { 'x = {', '    --[[ a', '', '', '      b ]]', '}' },
   },
   {
     name = 'move also when they are blank, with "Keep indents on empty lines" on',
-    indent = { keep_on_empty_lines = true },
+    values = { indent = { keep_on_empty_lines = true } },
     lines = { 'x = {', '--[[ a', '', '  ', '  b ]]', '}' },
     expected = { 'x = {', '    --[[ a', '    ', '      ', '      b ]]', '}' },
   },
 }) do
   T['inner lines'][row.name] = function()
-    local tables = {
-      comments = row.comments or { move_inner_lines = true },
-      indent = row.indent,
-      wrap = vim.tbl_extend('force', { hard_wrap_at = 20 }, row.wrap or {}),
-    }
+    local defaults = { comments = { move_inner_lines = true }, wrap = { hard_wrap_at = 20 } }
+    local tables = vim.tbl_deep_extend('force', defaults, row.values)
     expect_stable({
       filetype = 'tables',
       languages = { tables = tables },

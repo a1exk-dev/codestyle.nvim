@@ -8,13 +8,14 @@ return {
   api = 1,
   id = 'twoparsers',
   name = 'Two Parsers',
-  filetypes = { 'twoparsers', 'oneparser', 'badfallback' },
+  filetypes = { 'twoparsers', 'oneparser', 'badfallback', 'badonly' },
   parsers = {
     default = { 'lua', 'c' },
     oneparser = { 'no_such_parser', 'c' },
     nosuchparser = { 'no_such_parser' },
     -- A test writes a `bad_parser` file that does not load.
     badfallback = { 'lua', 'bad_parser' },
+    badonly = { 'no_such_parser', 'bad_parser' },
   },
   options = {
     { key = 'conversion.drop_types', type = 'boolean', default = false, label = 'Drop types' },

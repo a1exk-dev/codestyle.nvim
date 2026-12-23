@@ -4,21 +4,29 @@
 
 local M = {}
 
---- The installed parsers of the list, in its order.
+--- The installed parsers of the list, in its order. A fallback that does not
+--- load counts as not installed. The first parser of the list raises its error.
 ---@param names string[]
 ---@return string[]
 function M.installed(names)
   local found = {}
-  for _, name in ipairs(names) do
+  for index, name in ipairs(names) do
     local ok, added = pcall(vim.treesitter.language.add, name)
     if ok and added then
       table.insert(found, name)
-    elseif not ok and #found == 0 then
+    elseif not ok and index == 1 then
       error(added, 0)
     end
-    -- A fallback that does not load must not stop the parsers before it.
   end
   return found
+end
+
+--- What `codestyle.testing` reports when no parser of a list is installed.
+---@param language string
+---@param names string[]
+---@return string
+function M.none_installed(language, names)
+  return ('no parser of "%s" is installed: %s'):format(language, table.concat(names, ', '))
 end
 
 --- Parses with each parser in turn, until a tree has no error.

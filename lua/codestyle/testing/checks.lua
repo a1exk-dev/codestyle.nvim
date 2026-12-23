@@ -73,7 +73,7 @@ function M.format(case, deps)
   local names = selector.parser_names(spec.parsers, filetype or '')
   local parsers = parsers_of.installed(names)
   if #parsers == 0 then
-    return fail(('no parser of "%s" is installed: %s'):format(deps.language, table.concat(names, ', ')))
+    return fail(parsers_of.none_installed(deps.language, names))
   end
   local range ---@type codestyle.Range?
   if case.range then

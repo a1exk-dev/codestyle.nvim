@@ -38,6 +38,7 @@
 
 local cases = require('codestyle.testing.cases')
 local checks = require('codestyle.testing.checks')
+local parsers = require('codestyle.parsers')
 
 ---@alias codestyle.testing.Verdict
 ---| 'pass' the check passed and was not expected to fail
@@ -83,6 +84,27 @@ local function count(results)
   return counts
 end
 
+--- The parsers of all lists of a spec, each once, `default` first.
+---@param lists table<string, string[]>
+---@return string[]
+local function all_parsers(lists)
+  local filetypes = vim.tbl_keys(lists)
+  table.sort(filetypes, function(a, b)
+    return a ~= b and (a == 'default' or b ~= 'default' and a < b)
+  end)
+  local names = {} ---@type string[]
+  for _, filetype in ipairs(filetypes) do
+    for _, name in ipairs(lists[filetype]) do
+      if not vim.list_contains(names, name) then
+        table.insert(names, name)
+      end
+    end
+  end
+  return names
+end
+
+--- A case whose own filetype has no installed parser fails alone, so only a
+--- language with none at all stops the run.
 ---@param registry codestyle.Registry
 ---@param language string
 ---@return string? problem why the run cannot start
@@ -93,9 +115,9 @@ local function start_problem(registry, language)
   elseif status.kind == 'refused' or status.kind == 'formatting_off' then
     return ('the Language Plugin of "%s" is not used: %s'):format(language, status.reason)
   end
-  local names = (registry.get(language) --[[@as codestyle.Spec]]).parsers.default or {}
-  if #require('codestyle.parsers').installed(names) == 0 then
-    return ('no parser of "%s" is installed: %s'):format(language, table.concat(names, ', '))
+  local names = all_parsers((registry.get(language) --[[@as codestyle.Spec]]).parsers)
+  if #parsers.installed(names) == 0 then
+    return parsers.none_installed(language, names)
   end
 end
 

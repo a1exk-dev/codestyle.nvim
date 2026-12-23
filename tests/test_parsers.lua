@@ -38,11 +38,17 @@ end
 T['real buffer'] = MiniTest.new_set()
 
 for _, row in ipairs({
-  { name = 'the first parser reads the text', lines = { 'x=1' }, output = { 'x = 1' } },
-  { name = 'both parsers read the text', lines = { 'x=1;' }, output = { 'x = 1;' } },
-  { name = 'only the second parser reads the text', lines = { 'int x=1;' }, output = { 'int x  =  1;' } },
+  { name = 'the first parser reads the text', filetype = 'twoparsers', lines = { 'x=1' }, output = { 'x = 1' } },
+  { name = 'both parsers read the text', filetype = 'twoparsers', lines = { 'x=1;' }, output = { 'x = 1;' } },
+  {
+    name = 'only the second parser reads the text',
+    filetype = 'twoparsers',
+    lines = { 'int x=1;' },
+    output = { 'int x  =  1;' },
+  },
   {
     name = 'no parser reads the text',
+    filetype = 'twoparsers',
     lines = { 'x=1;', ')', 'y=2;' },
     output = { 'x = 1;', ')', 'y = 2;' },
   },
@@ -60,12 +66,13 @@ for _, row in ipairs({
   },
   {
     name = 'Arrangement uses the parser that reads the text',
+    filetype = 'twoparsers',
     lines = { 'int b=1;', 'int a=2;' },
     output = { 'int a  =  2;', 'int b  =  1;' },
   },
 }) do
   T['real buffer'][row.name] = function()
-    expect.equality(format(row.filetype or 'twoparsers', row.lines), row.output)
+    expect.equality(format(row.filetype, row.lines), row.output)
   end
 end
 
@@ -102,10 +109,28 @@ T['real buffer']['a text that the first parser reads costs no second parse'] = f
   expect.equality(child.lua_get('_G.used'), { lua = true })
 end
 
-T['real buffer']['a next parser that does not load leaves the first one in use'] = function()
+--- Puts a `bad_parser` that does not load on the runtimepath.
+local function add_bad_parser()
   local dir = child.paths.root .. '/bad'
   child:write_file(dir .. '/parser/bad_parser.so', 'not a library')
   child.lua('vim.opt.runtimepath:append(...)', { dir })
+end
+
+T['real buffer']['a next parser that does not load counts as not installed after a missing one'] = function()
+  add_bad_parser()
+
+  expect.equality(format('badonly', { 'x=1' }), { 'x=1' })
+  expect.equality(child:notices(), {
+    {
+      level = H.levels.WARN,
+      message = 'codestyle: codestyle-twoparsers.nvim has no Tree-sitter parser for this buffer;'
+        .. ' install one of: no_such_parser, bad_parser',
+    },
+  })
+end
+
+T['real buffer']['a next parser that does not load leaves the first one in use'] = function()
+  add_bad_parser()
 
   expect.equality(format('badfallback', { 'x=1' }), { 'x = 1' })
   expect.equality(#child:notices(), 1)
@@ -126,7 +151,7 @@ for _, row in ipairs({
   T['Embed Point'][row.name] = function()
     ---@param part string[]
     local function fenced(part)
-      return vim.iter({ '```twoparsers', part, '```', '' }):flatten():totable()
+      return vim.list_extend(vim.list_extend({ '```twoparsers' }, part), { '```', '' })
     end
 
     expect.equality(format('markdown', fenced(row.part)), fenced(row.output))
@@ -234,6 +259,54 @@ T['codestyle.testing']['fails a case when no parser of its filetype is installed
   expect.equality(run_case('input.none', 'x = 1;\n').results, {
     { id = 'case/one', verdict = 'fail', message = 'no parser of "twoparsers" is installed: no_such_parser' },
   })
+end
+
+--- Runs `codestyle.testing` over two cases, one of the filetype `oneparser` and one with no
+--- parser list, for a new language `listed` with these parsers.
+---@param parsers table<string, string[]>
+---@return table report
+local function run_listed(parsers)
+  local plugin, dir = child.paths.root .. '/listed.nvim', child.paths.root .. '/cases'
+  local spec = {
+    api = 1,
+    id = 'listed',
+    name = 'Listed',
+    filetypes = { 'listed' },
+    parsers = parsers,
+    options = { { key = 'conversion.drop_types', type = 'boolean', default = false, label = 'Drop types' } },
+    formatter = 'codestyle.languages.twoparsers.formatter',
+  }
+  child:write_file(plugin .. '/lua/codestyle/languages/listed.lua', 'return ' .. vim.inspect(spec))
+  for name, input in pairs({ default = 'input.txt', oneparser = 'input.one' }) do
+    child:write_file(('%s/%s/codestyle.json'):format(dir, name), '{}')
+    child:write_file(('%s/%s/%s'):format(dir, name, input), 'x=1;\n')
+    child:write_file(('%s/%s/output.txt'):format(dir, name), 'x = 1;\n')
+  end
+  child.lua(
+    [[
+      vim.opt.runtimepath:append(...)
+      vim.filetype.add({ extension = { one = 'oneparser' } })
+    ]],
+    { plugin }
+  )
+  return child.lua("return require('codestyle.testing').run(...)", { { language = 'listed', cases_dir = dir } })
+end
+
+T['codestyle.testing']['formats the cases of a filetype whose parser is installed without a `default` one'] = function()
+  local report = run_listed({ default = { 'no_such_parser' }, oneparser = { 'lua' } })
+
+  expect.equality(report.error, nil)
+  expect.equality(report.results, {
+    { id = 'case/default', verdict = 'fail', message = 'no parser of "listed" is installed: no_such_parser' },
+    { id = 'case/oneparser', verdict = 'pass' },
+  })
+end
+
+T['codestyle.testing']['does not start when no parser of any list is installed'] = function()
+  local report = run_listed({ default = { 'no_such_b', 'no_such_a' }, oneparser = { 'no_such_a', 'no_such_c' } })
+
+  expect.equality(report.error, 'no parser of "listed" is installed: no_such_b, no_such_a, no_such_c')
+  expect.equality(report.ok, false)
 end
 
 T['codestyle.testing']['formats each case with the parser that reads its input'] = function()

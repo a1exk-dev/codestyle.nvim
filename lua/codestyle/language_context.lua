@@ -23,6 +23,7 @@
 ---@field embedded fun(id: string, parser_key?: string): codestyle.Language?, codestyle.NoLanguage?
 
 local installed_parsers = require('codestyle.parsers').installed
+local tree = require('codestyle.tree')
 
 local M = {}
 
@@ -49,8 +50,7 @@ function M.new(deps)
         formatter = registry.load(id, 'formatter') --[[@as codestyle.Formatter]],
         values = values,
         uses = uses,
-        keep_indents_on_empty_lines = keep_key ~= nil
-          and vim.tbl_get(values, unpack(vim.split(keep_key, '.', { plain = true }))) == true,
+        keep_indents_on_empty_lines = keep_key ~= nil and tree.get(values, tree.path(keep_key)) == true,
       }
     end
     return cache[id]
