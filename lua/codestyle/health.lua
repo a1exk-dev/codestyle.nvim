@@ -5,6 +5,8 @@
 -- no file, buffer or setting; it only adds the conform formatter when conform
 -- is loaded without it.
 
+local tree = require('codestyle.tree')
+
 ---@class codestyle.Health
 ---@field check fun()
 
@@ -21,21 +23,6 @@ local function label(buf)
   local name = vim.api.nvim_buf_get_name(buf)
   local shown = name == '' and ('buffer %d'):format(buf) or vim.fn.fnamemodify(name, ':~:.')
   return ('%s (%s)'):format(shown, vim.bo[buf].filetype)
-end
-
---- The value of an Option key such as `indent.keep_on_empty_lines` in nested values.
----@param values codestyle.Values
----@param key string
----@return any
-local function value_at(values, key)
-  local value = values
-  for _, part in ipairs(vim.split(key, '.', { plain = true })) do
-    if type(value) ~= 'table' then
-      return nil
-    end
-    value = value[part]
-  end
-  return value
 end
 
 ---@param deps { selector: codestyle.Selector, registry: codestyle.Registry, store: codestyle.Store, conform: codestyle.ConformAdapter }
@@ -79,7 +66,7 @@ function M.new(deps)
       return false
     end
     local code_style = deps.store.for_buffer(buf)
-    return code_style ~= nil and value_at(code_style.values(language), key) == true
+    return code_style ~= nil and tree.get(code_style.values(language), tree.path(key)) == true
   end
 
   ---@param buf integer
@@ -93,10 +80,10 @@ function M.new(deps)
       return
     end
     vim.health.ok(
-      ('%s: %s formats it with the parser "%s"'):format(
+      ('%s: %s formats it with the parser %s'):format(
         label(buf),
         deps.registry.plugin(choice.language),
-        choice.parser
+        '"' .. table.concat(choice.parsers, '", else "') .. '"'
       )
     )
     local formatters = other_conform_formatters(buf)

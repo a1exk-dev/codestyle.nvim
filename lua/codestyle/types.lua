@@ -22,8 +22,8 @@
 ---@field item? 'integer'|'string' the type of each item of a `list`
 ---@field inherit? string a `general` key, such as `hard_wrap_at`, whose value the Option takes when it has none stored (ADR-0018)
 ---@field requires? codestyle.Requirement the value of another Option of the language that this Option needs; the Menu dims it otherwise
---- Why the plugin's output for this Option does not match all of its Behaviour
---- Records (ADR-0013). The Menu marks a Flagged Option.
+--- Why the plugin's output for this Option differs from PhpStorm's. The Menu
+--- marks a Flagged Option. `codestyle.testing` ignores the flag (home ADR-0011).
 ---@field flagged? string
 
 --- A dependency of an Option on another Option of the same language: the
@@ -48,13 +48,14 @@
 ---@field name string the display name
 ---@field filetypes string[] the Neovim filetypes that the plugin claims (ADR-0015)
 ---@field match? fun(buf: integer): boolean claims a buffer whose filetype no spec lists, or that has none; build it with `require('codestyle').match_globs` (ADR-0015)
----@field parsers table<string, string[]> filetype → parser names, first installed wins; `default` is required (ADR-0015)
+---@field parsers table<string, string[]> filetype → parser names, in order; each text uses the first installed parser that finds no error in it, else the first installed one; `default` is required (ADR-0015)
 ---@field uses? table<string, integer> language id → the export version this plugin needs from that plugin (ADR-0007)
 ---@field exports? codestyle.Exports what this plugin offers to plugins that use it (ADR-0007)
 ---@field options codestyle.OptionSpec[]
 ---@field migrations? codestyle.Migration[] renames of keys and choice ids, in the order they were made
 --- The key of the boolean Option that is PhpStorm's "Keep indents on empty lines", if the
---- language has one. `:checkhealth codestyle` warns when editorconfig's trim would strip those indents.
+--- language has one. The layout gives blank lines the indent of the next line when it is on, and
+--- empties them otherwise (ADR-0018). `:checkhealth codestyle` warns when editorconfig's trim would strip those indents.
 ---@field keep_indents_on_empty_lines? string
 --- True when the line of a formatter on-marker belongs to the marker region, so it keeps its
 --- column, as in HTML, XML and JSON (ADR-0018). By default that line is formatted.
@@ -71,7 +72,8 @@
 --- Field addresses: `common:NAME` and `indent:NAME` (the language's `<codeStyleSettings>` and its
 --- `<indentOptions>`), `custom:NAME` (its own element), `tag:<Element>:NAME` (another element),
 --- `lang:<Language>:common:NAME` and `lang:<Language>:indent:NAME` (another language's block),
---- `root:NAME` and `other_indent:NAME`.
+--- `root:NAME` and `other_indent:NAME`. An import case of `codestyle.testing` checks the module: a folder
+--- `test/cases/<name>/` with a hand-written `scheme.xml` and the `codestyle.json` that its import must give.
 ---@class codestyle.Scheme
 ---@field language string the `language=` attribute of its `<codeStyleSettings>`, such as `PHP`
 ---@field element? string its own custom element, such as `PHPCodeStyleSettings`
@@ -166,6 +168,9 @@
 --- `ctx` and their arguments (ADR-0016).
 ---@class codestyle.FormatContext
 ---@field language string the language id
+--- The filetype of the buffer, or of the `input.*` name of a hand-written case; nil in the Preview, for an
+--- embedded part, and for a buffer with no filetype. Use it only for what the parse tree does not tell.
+---@field filetype? string
 ---@field parser string the name of the parser of `root`
 ---@field root TSNode the root of the parse tree of `source`
 ---@field source string the text being formatted, lines joined by `\n`
@@ -187,6 +192,7 @@
 ---@field fields? string[] field names
 --- The Spacing of the Gap between two adjacent children of `parent`, or nil to
 --- leave the Gap to the next rule. The first rule that gives a Spacing wins.
+--- Its line break can depend on `parent`: see `depends_on_parent` of `codestyle.Spacing`.
 --- `require('codestyle.spacing_builder')` writes such rules.
 ---@field spacing? fun(parent: codestyle.Block, left: codestyle.Block, right: codestyle.Block, values: codestyle.Values): codestyle.Spacing?
 --- The Indent of a child that the template merge puts under `parent`, also a
@@ -217,6 +223,7 @@
 --- code its own language's (ADR-0008).
 ---@field indent_options? fun(values: codestyle.Values): codestyle.IndentOptions
 --- The widest a line may be before a Wrap breaks it; default `general.hard_wrap_at`.
+--- A Wrap of type `always` does not use it (`require('codestyle.wrap')`).
 ---@field right_margin? fun(values: codestyle.Values): integer
 --- For a host: true makes every Block of the file use the file's indent
 --- Options, also grafted code, as HTML's "Use HTML indents within <script>" (ADR-0008).

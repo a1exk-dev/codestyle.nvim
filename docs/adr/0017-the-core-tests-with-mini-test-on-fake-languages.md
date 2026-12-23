@@ -4,9 +4,9 @@ The Core's own tests run on mini.test. They format small fake Language Plugins t
 
 ## Runner
 
-- One headless command runs mini.test over `tests/`. Each Menu case runs in a child Neovim with a fixed size, colour scheme and status line, so screenshots stay the same across Neovim versions.
+- One headless command runs mini.test over `tests/`. Each Menu case runs in a child Neovim with a fixed size, colour scheme and status line, so screenshots stay the same on Neovim 0.11 and 0.12. Neovim 0.13 highlights the Menu differently, so from 0.13 on no screenshot is compared, and the required check on 0.11 is the one that compares them.
 - mini.test, snacks.nvim and conform.nvim are test dependencies, pinned to commits like the plugins' `test/deps.lua` (ADR-0013), in a gitignored `.tests/`.
-- Language Plugins keep their no-framework runner (ADR-0013). The Core's tests test `codestyle.testing` itself, including the run-twice check (ADR-0016), on the fake languages.
+- Language Plugins keep their no-framework runner (ADR-0013), which runs only their hand-written cases ([home ADR-0011](https://github.com/a1exk-dev/codestyle-home/blob/main/docs/adr/0011-no-public-repo-keeps-the-research-corpus.md)). The Core's tests test `codestyle.testing` itself, including the run-twice check (ADR-0016), on the fake languages.
 
 ## What is tested
 
@@ -27,7 +27,7 @@ The Core's own tests run on mini.test. They format small fake Language Plugins t
 
 ## CI
 
-- Required checks, on Linux: the tests on Neovim 0.11 and stable, `typos`, `stylua --check`, `lua-language-server --check`. The same set as the Language Plugins (ADR-0013). The tests also run on nightly, but that check is not required.
+- Required checks, on Linux: the tests on Neovim 0.11 and stable, `typos`, `stylua --check`, `lua-language-server --check`. The same set as the Language Plugins (ADR-0013). `main` also requires `source-branch` ([home ADR-0010](https://github.com/a1exk-dev/codestyle-home/blob/main/docs/adr/0010-the-repos-take-their-github-settings-from-opencode-status-sidebar.md)). The tests also run on nightly, but that check is not required.
 - A job that is not required runs the tests of every first-party Language Plugin against the pull request's Core, so a break shows up before the plugins' weekly canary.
 
 ## Considered Options

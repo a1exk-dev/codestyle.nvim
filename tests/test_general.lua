@@ -275,15 +275,15 @@ local function format_blank_line(keep)
     version = 1,
     languages = { lua = { conversion = { semicolons = true }, indent = { keep_on_empty_lines = keep } } },
   })
-  return format_lua({ 'do', '  ;', 'end' })
+  return format_lua({ 'do', '  ;', 'f()', 'end' })
 end
 
 T['trailing spaces']['the indent that "Keep indents on empty lines" puts on a blank line stays'] = function()
-  expect.equality(format_blank_line(true), { 'do', '  ', 'end' })
+  expect.equality(format_blank_line(true), { 'do', '    ', '    f()', 'end' })
 end
 
 T['trailing spaces']['a changed blank line loses its blanks when indents on empty lines are not kept'] = function()
-  expect.equality(format_blank_line(false), { 'do', '', 'end' })
+  expect.equality(format_blank_line(false), { 'do', '', '    f()', 'end' })
 end
 
 return T

@@ -1,0 +1,38 @@
+name: Source branch
+
+# `main` takes only `release/X.Y.Z` and `hotfix/<name>` branches of this repo,
+# as Git Flow says. The ruleset of `main` requires this check (home ADR-0010).
+
+on:
+  pull_request:
+    # `edited` catches a change of the base branch to main.
+    types:
+      - opened
+      - edited
+      - reopened
+      - synchronize
+    branches:
+      - main
+
+permissions: {}
+
+jobs:
+  source-branch:
+    name: source-branch
+    runs-on: ubuntu-latest
+    steps:
+      - name: Allow only release/X.Y.Z and hotfix/<name> from this repo
+        env:
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          number='(0|[1-9][0-9]*)'
+          if [[ $HEAD_REPO != "$GITHUB_REPOSITORY" ]]; then
+            echo "::error::A pull request into main must come from $GITHUB_REPOSITORY, but it comes from ${HEAD_REPO:-a deleted repo}:$HEAD_REF."
+            exit 1
+          fi
+          if [[ ! $HEAD_REF =~ ^(release/$number\.$number\.$number|hotfix/.+)$ ]]; then
+            echo "::error::A pull request into main must come from release/X.Y.Z or hotfix/<name>, but it comes from $HEAD_REF."
+            exit 1
+          fi
+          echo "$HEAD_REF can merge into main."

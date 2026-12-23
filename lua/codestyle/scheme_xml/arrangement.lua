@@ -56,7 +56,8 @@ function M.convert(spec, element)
     if not match then
       return nil, 'a rule without <match>'
     end
-    local result = {} ---@type codestyle.ArrangementRule
+    -- An empty rule is the JSON object `{}`, not the list `[]`.
+    local result = vim.empty_dict() ---@type codestyle.ArrangementRule
     if #match.children > 1 then
       return nil, 'a <match> with more than one condition'
     end
@@ -111,7 +112,7 @@ function M.convert(spec, element)
     return result
   end
 
-  local raw = {}
+  local raw = vim.empty_dict() -- `{}` in JSON, also with no keys
   local tokens_element = child(element, 'tokens')
   if tokens_element then
     raw.aliases = {}

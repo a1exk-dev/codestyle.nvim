@@ -12,7 +12,7 @@ local text = require('codestyle.text')
 ---@alias codestyle.ArrangementMode
 ---| 'auto' rearrange the languages whose Arrangement is enabled
 ---| 'force' rearrange every language, as `:Codestyle arrange`
----| 'off' never rearrange, as for the formatter's Behaviour Records
+---| 'off' never rearrange, only format
 ---| 'only' rearrange every language and format nothing, as PhpStorm's Rearrange Code
 
 ---@class codestyle.ArrangementStepRequest
@@ -21,12 +21,12 @@ local text = require('codestyle.text')
 ---@field code_style codestyle.CodeStyle
 ---@field lines string[]
 ---@field language string
----@field parser string
+---@field filetype? string the filetype for the `ctx.filetype` of the host
 ---@field range? codestyle.Range
 ---@field mode codestyle.ArrangementMode
 ---@field buf? integer the buffer whose LSP clients serve `ctx.lsp`
 ---@field notices codestyle.Notice[] gets the step's notices
----@field parse fun(source: string, parser: string): TSNode parses the whole text, through the Preview's cache when it has one
+---@field parse fun(source: string): TSNode, string parses the whole text, through the Preview's cache when it has one; gives the root and its parser (ADR-0015)
 
 ---@class codestyle.ArrangementStepResult
 ---@field lines string[]
@@ -120,11 +120,13 @@ function M.run(request)
   local stored, plugin = plan(request.language)
   if stored and plugin then
     local source = text.source(lines)
+    local root, parser = request.parse(source)
     arrange(
       context(host, stored, {
-        parser = request.parser,
+        filetype = request.filetype,
+        parser = parser,
         source = source,
-        root = request.parse(source, request.parser),
+        root = root,
       }),
       stored,
       plugin
@@ -133,16 +135,19 @@ function M.run(request)
 
   -- Embedded parts: only when the host has Blocks and another language has
   -- Arrangement, so a plain run builds nothing more.
+  ---@param id string
   local others = vim.iter(registry.languages()):any(function(id)
     local spec = registry.get(id)
     return id ~= request.language and spec ~= nil and spec.arrangement ~= nil
   end)
   if host.formatter.build and others then
     local source = text.source(lines)
+    local root, parser = request.parse(source)
     local ctx = {
       language = request.language,
-      parser = request.parser,
-      root = request.parse(source, request.parser),
+      filetype = request.filetype,
+      parser = parser,
+      root = root,
       source = source,
       values = host.values,
       uses = host.uses,
@@ -162,11 +167,11 @@ function M.run(request)
         part_stored, part_plugin = plan(language.id)
       end
       if language and part_stored and part_plugin then
-        local part_source = text.source(lines)
+        local root, parser = parts.parse(text.source(lines), language.parsers --[[@as string[] ]], { point.range })
         arrange(
           context(language, part_stored, {
-            parser = language.parser,
-            root = parts.parse(part_source, language.parser --[[@as string]], { point.range }),
+            parser = parser,
+            root = root,
             source = parts.mask(lines, { point.range }),
             fragment = embed.fragment,
           }),

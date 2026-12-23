@@ -187,6 +187,29 @@ T['runs']['with enabled = false a run does not rearrange, and :Codestyle arrange
   expect.equality(child:lines(buf), module({ 'M.x = 1', '', 'function M.f() end' }))
 end
 
+for _, row in ipairs({
+  {
+    name = 'off formats and never rearranges',
+    mode = 'off',
+    enabled = true,
+    lines = { 'M.b = 2', 'function M.f() end', 'M.a = 1' },
+  },
+  {
+    name = 'only rearranges and formats nothing, also with enabled = false',
+    mode = 'only',
+    enabled = false,
+    lines = { 'M.b=2', 'M.a=1', '', 'function M.f() end' },
+  },
+}) do
+  T['runs']['the mode ' .. row.name] = function()
+    global({ lua = lua({ enabled = row.enabled }) })
+
+    local lines = format(module({ 'M.b=2', 'function M.f() end', 'M.a=1' }), { arrangement = row.mode })
+
+    expect.equality(lines, module(row.lines))
+  end
+end
+
 T['runs']['a range rearranges only the entries it touches, among themselves'] = function()
   global({ lua = lua(rules({ { { is = { 'field' }, order = 'by_name' } } })) })
 
@@ -382,7 +405,7 @@ T['runs']['the run returns the Slot and rule of each entry, at its row in the re
     return _G.core.format_run.run({
       lines = ...,
       language = 'lua',
-      parser = 'lua',
+      parsers = { 'lua' },
       code_style = code_style,
     }).matches
   ]],

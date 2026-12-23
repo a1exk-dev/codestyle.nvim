@@ -1,7 +1,11 @@
 -- Indent constructors for Blocks (ADR-0002, ADR-0007), a port of IntelliJ's
 -- `Indent`. An Indent is relative to the parent Block, and the engine applies
--- it only when the Block starts a line: the line then starts at the indent of
--- the line where the parent starts, plus this Indent.
+-- it when the Block starts a line. The line then starts at the column of the
+-- nearest parent Block that starts its own line, plus the Indents of the
+-- Blocks below that parent that also start a line. A Block in the middle of a
+-- line adds its Indent for the lines inside it only when a sibling before it
+-- starts a line and its parent does not. The lines inside an aligned Block
+-- count from the column of the alignment (IntelliJ's `getChildOffset`).
 
 ---@alias codestyle.IndentKind 'none'|'normal'|'continuation'
 
@@ -17,7 +21,7 @@
 
 local M = {}
 
---- No indent: the Block starts at its parent's line indent.
+--- No indent: the Block adds no columns.
 ---@return codestyle.Indent
 function M.none()
   return { kind = 'none' }

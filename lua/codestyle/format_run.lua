@@ -14,13 +14,15 @@ local language_context = require('codestyle.language_context')
 local line_endings = require('codestyle.line_endings')
 local markers = require('codestyle.markers')
 local parse_cache = require('codestyle.parse_cache')
+local parsers = require('codestyle.parsers')
 local read_only = require('codestyle.read_only')
 local text = require('codestyle.text')
 
 ---@class codestyle.FormatRequest
 ---@field lines string[]
 ---@field language string the language id
----@field parser string
+---@field filetype? string the filetype for `ctx.filetype`; nil in the Preview and for a buffer with no filetype
+---@field parsers string[] the installed parsers to try on each text, in order (ADR-0015)
 ---@field code_style codestyle.CodeStyle
 ---@field range? codestyle.Range the whole lines to format, nil for the whole text
 ---@field path? string the absolute path of the file, nil when it has none (the Preview)
@@ -107,7 +109,16 @@ function M.new(deps)
         return unpack(results, 1, results.n)
       end
 
-      local parse = request.cache and request.cache.parse or parse_cache.parse
+      local parse_with = request.cache and request.cache.parse or parse_cache.parse
+      --- Parses a whole text with the first parser that reads it.
+      ---@param source string
+      ---@return TSNode root
+      ---@return string parser
+      local function parse(source)
+        return parsers.parse(request.parsers, function(parser)
+          return parse_with(source, parser)
+        end)
+      end
       local languages = language_context.new({ registry = deps.registry, code_style = request.code_style })
       -- Getting the language loads its formatter: the first call into the
       -- plugin's code.
@@ -148,7 +159,7 @@ function M.new(deps)
           code_style = request.code_style,
           lines = lines,
           language = request.language,
-          parser = request.parser,
+          filetype = request.filetype,
           range = range,
           mode = request.arrangement or 'auto',
           buf = request.buf,
@@ -176,15 +187,23 @@ function M.new(deps)
       ---@return codestyle.FormatContext
       local function context()
         local source = text.source(lines)
+        local root, parser = parse(source)
         return {
           language = request.language,
-          parser = request.parser,
-          root = parse(source, request.parser),
+          filetype = request.filetype,
+          parser = parser,
+          root = root,
           source = source,
           values = values,
           uses = language.uses,
           range = range,
         }
+      end
+
+      --- The marker regions of the text of the current step.
+      ---@return codestyle.Part[]
+      local function regions_now()
+        return marker_regions and marker_regions.regions(lines, spec.on_marker_in_region) or {}
       end
 
       --- Drops the edits in marker regions, applies the edits inside the
@@ -195,7 +214,7 @@ function M.new(deps)
         if marker_regions then
           -- Marker regions are found again in the text of each step, and their
           -- edits are dropped without a notice: the plugin cannot know them.
-          local regions = read_only.new(marker_regions.regions(lines, spec.on_marker_in_region))
+          local regions = read_only.new(regions_now())
           edits = vim.tbl_filter(function(edit)
             return not regions.touches(edit)
           end, edits)
@@ -232,6 +251,7 @@ function M.new(deps)
       -- The rest of the plugin's code: its steps, and the engine, which
       -- calls `build`, the rules and the formatters of Embedded Languages.
       local formatter = language.formatter
+      local keep_indents = language.keep_indents_on_empty_lines
       local ok, err = pcall(function()
         for index, step in ipairs(formatter.before or {}) do
           timed('before ' .. index, function()
@@ -244,7 +264,8 @@ function M.new(deps)
           end)
         else
           timed('engine', function()
-            local edits, engine_notices = engine.layout(context(), languages)
+            local edits, engine_notices, engine_keeps = engine.layout(context(), languages, regions_now())
+            keep_indents = engine_keeps
             vim.list_extend(notices, engine_notices)
             apply(edits)
           end)
@@ -259,10 +280,8 @@ function M.new(deps)
         return nil, { language = request.language, message = tostring(err) }
       end
 
-      local keep_key = spec.keep_indents_on_empty_lines
-      local keep = keep_key ~= nil and vim.tbl_get(values, unpack(vim.split(keep_key, '.', { plain = true }))) == true
       lines = timed('trailing spaces', function()
-        return text.trim_changed(converted, lines, keep)
+        return text.trim_changed(converted, lines, keep_indents)
       end)
 
       return {

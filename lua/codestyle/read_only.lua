@@ -41,6 +41,23 @@ function M.new(parts)
   }
 end
 
+--- Whether an edit of this text would touch a part.
+---@param parts codestyle.ReadOnly
+---@param start_row integer
+---@param start_col integer
+---@param end_row integer
+---@param end_col integer
+---@return boolean
+function M.span_touches(parts, start_row, start_col, end_row, end_col)
+  return parts.touches({
+    start_row = start_row,
+    start_col = start_col,
+    end_row = end_row,
+    end_col = end_col,
+    text = '',
+  })
+end
+
 --- Whole lines, their leading indent and an insertion at their start included.
 ---@param start_row integer
 ---@param end_row integer
