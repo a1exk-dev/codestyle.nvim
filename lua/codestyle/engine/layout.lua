@@ -91,7 +91,8 @@ local MAX_ONE_LINE_WIDTH = 1000
 ---@field keep boolean the Gap before the leaf keeps its text
 ---@field spaces integer the spaces of the Gap before the leaf, when it has no line feed
 ---@field natural_col integer the column before Alignment moved the leaf
----@field moves_with codestyle.AlignmentSet the backward-shift groups that `natural_col` moves with
+---@field natural_groups codestyle.AlignmentSet the backward-shift groups that `natural_col` moves with
+---@field groups codestyle.AlignmentSet the backward-shift groups that `col` moves with
 ---@field fixed boolean Alignment does not move the leaf
 ---@field shifts boolean the leaf is the first of its group on the line, so it can shift the group
 
@@ -99,10 +100,15 @@ local MAX_ONE_LINE_WIDTH = 1000
 ---@class (private) codestyle.PassState
 ---@field line integer
 ---@field col integer
----@field line_moves_with codestyle.AlignmentSet
----@field aligned_line? integer of the leaf's Alignment
----@field first_col? integer of the leaf's Alignment
----@field first_moves_with? codestyle.AlignmentSet of the leaf's Alignment
+---@field groups codestyle.AlignmentSet
+---@field aligned? codestyle.Aligned of the leaf's Alignment
+
+--- What one pass knows about an Alignment so far. A new leaf replaces the
+--- record, so a `PassState` can hold the old one.
+---@class (private) codestyle.Aligned
+---@field line integer the last line with a leaf of the group
+---@field first_col? integer the column of the first leaf, nil for a group that shifted
+---@field first_groups codestyle.AlignmentSet the backward-shift groups that `first_col` moves with
 
 --- The leaves of the Block tree, and what the modules look up about it.
 ---@class (private) codestyle.LeafTree
@@ -276,11 +282,8 @@ function M.edits(root, lines, options)
     local places = {} ---@type codestyle.Place[]
     local states = {} ---@type codestyle.PassState[]
     local line, col = 0, 0
-    local aligned_line = {} ---@type table<codestyle.Alignment, integer>
-    local first_col = {} ---@type table<codestyle.Alignment, integer>
-    local moves_with = {} ---@type table<integer, codestyle.AlignmentSet> the groups that the column of each leaf moves with
-    local first_moves_with = {} ---@type table<codestyle.Alignment, codestyle.AlignmentSet> the same for the leaf of `first_col`
-    local line_moves_with = {} ---@type codestyle.AlignmentSet
+    local line_groups = {} ---@type codestyle.AlignmentSet the backward-shift groups that `col` moves with
+    local aligned = {} ---@type table<codestyle.Alignment, codestyle.Aligned>
 
     --- Where the leaf goes with these line feeds before it.
     ---@param index integer
@@ -290,7 +293,7 @@ function M.edits(root, lines, options)
       local leaf = leaves[index]
       local start_row, start_col = range(leaf)
       local starts_line = index == 1 or line_feeds > 0
-      local new_line, new_col, groups = line + line_feeds, col, line_moves_with
+      local new_line, new_col, groups = line + line_feeds, col, line_groups
       local keep, fixed = false, false
       if starts_line then
         groups = {}
@@ -300,7 +303,7 @@ function M.edits(root, lines, options)
         else
           local source
           new_col, source = indents.column(index, places)
-          groups = source and moves_with[source] or {}
+          groups = source and places[source].groups or {}
         end
       else
         local spaces
@@ -311,8 +314,9 @@ function M.edits(root, lines, options)
 
       local natural_col = new_col
       local alignment = leaf.alignment
-      if alignment and aligned_line[alignment] ~= new_line then
-        local target = shifts.column(alignment) or first_col[alignment]
+      local group = alignment and aligned[alignment]
+      if alignment and (not group or group.line ~= new_line) then
+        local target = shifts.column(alignment) or group and group.first_col
         if target and not fixed and (starts_line or new_col < target) then
           keep = keep and new_col == target
           new_col = target
@@ -326,7 +330,8 @@ function M.edits(root, lines, options)
         keep = keep,
         spaces = new_col - col,
         natural_col = natural_col,
-        moves_with = groups,
+        natural_groups = groups,
+        groups = groups, -- `put` adds the group of the leaf
         fixed = fixed,
         shifts = false,
       }
@@ -339,37 +344,31 @@ function M.edits(root, lines, options)
       local leaf = leaves[index]
       local start_row, _, end_row = range(leaf)
       local alignment = leaf.alignment
-      states[index] = {
-        line = line,
-        col = col,
-        line_moves_with = line_moves_with,
-        aligned_line = alignment and aligned_line[alignment],
-        first_col = alignment and first_col[alignment],
-        first_moves_with = alignment and first_moves_with[alignment],
-      }
+      local group = alignment and aligned[alignment]
+      states[index] = { line = line, col = col, groups = line_groups, aligned = group }
       places[index] = place
-      line, line_moves_with = place.line, place.moves_with
+      line = place.line
 
-      if alignment and aligned_line[alignment] ~= line then
-        aligned_line[alignment] = line
+      if alignment and (not group or group.line ~= line) then
         place.shifts = true
-        if not (shifts.column(alignment) or first_col[alignment]) then
-          first_col[alignment] = place.natural_col
-          first_moves_with[alignment] = place.moves_with
+        local first_col, first_groups = group and group.first_col, group and group.first_groups or {}
+        if not (first_col or shifts.column(alignment)) then
+          first_col, first_groups = place.natural_col, place.natural_groups
         end
+        aligned[alignment] = { line = line, first_col = first_col, first_groups = first_groups }
         if not place.fixed then
-          local group = alignment.backward_shift and { [alignment] = true } or {}
-          line_moves_with = vim.tbl_extend('force', line_moves_with, first_moves_with[alignment] or {}, group)
+          local own = alignment.backward_shift and { [alignment] = true } or {}
+          place.groups = vim.tbl_extend('force', place.natural_groups, first_groups, own)
         end
       end
 
-      moves_with[index] = line_moves_with
+      line_groups = place.groups
 
       col = inner.column_after(index, place.col, place.line_feeds)
       if start_row ~= end_row then
         line = line + end_row - start_row
         -- The text after moved inner lines moves with the leaf that moves them.
-        line_moves_with = leaf.block.move_inner_lines and line_moves_with or {}
+        line_groups = leaf.block.move_inner_lines and line_groups or {}
       end
     end
 
@@ -379,11 +378,9 @@ function M.edits(root, lines, options)
     local function go_back(target, index)
       for placed = index - 1, target, -1 do
         local state, alignment = states[placed], leaves[placed].alignment
-        line, col, line_moves_with = state.line, state.col, state.line_moves_with
+        line, col, line_groups = state.line, state.col, state.groups
         if alignment then
-          aligned_line[alignment] = state.aligned_line
-          first_col[alignment] = state.first_col
-          first_moves_with[alignment] = state.first_moves_with
+          aligned[alignment] = state.aligned
         end
       end
     end
@@ -392,13 +389,12 @@ function M.edits(root, lines, options)
     local index = 1
     while index <= #leaves do
       local leaf = leaves[index]
-      local start_row, start_col, end_row, end_col = range(leaf)
+      local start_row, _, end_row = range(leaf)
       local place = locate(index, index == 1 and start_row or line_feeds_of(index, leaf))
       local target ---@type integer?
       if wrapping then
         local too_long = start_row == end_row
-          and place.col + columns.width(lines[start_row + 1]:sub(start_col + 1, end_col))
-            > options.right_margin(leaf.block)
+          and inner.column_after(index, place.col, place.line_feeds) > options.right_margin(leaf.block)
         local breaks
         breaks, target = wraps.visit(index, place.starts_line, too_long)
         if breaks then
@@ -473,7 +469,7 @@ function M.edits(root, lines, options)
 
   for index, leaf in ipairs(leaves) do
     local place = places[index]
-    local start_row, start_col, end_row = range(leaf)
+    local start_row, start_col = range(leaf)
     local prev_end_row, prev_end_col = 0, 0
     if index > 1 then
       local _
@@ -483,7 +479,8 @@ function M.edits(root, lines, options)
     local indent = columns.render(place.col, options.indent(leaf.block))
     local blank = options.keep_indents(leaf.block) and indent or ''
     local line_feeds = '\n' .. (blank .. '\n'):rep(place.line_feeds - 1)
-    if place.line_feeds > 0 and old > 0 or index == 1 then
+    local stays_line_start = index == 1 or place.line_feeds > 0 and old > 0
+    if stays_line_start then
       if place.line_feeds ~= old then
         edit(prev_end_row, prev_end_col, start_row, 0, line_feeds)
       else
@@ -504,8 +501,7 @@ function M.edits(root, lines, options)
       edit(prev_end_row, prev_end_col, start_row, start_col, (' '):rep(place.spaces))
     end
 
-    local starts_line = index == 1 or place.line_feeds > 0 and old > 0
-    local reindented = starts_line and not leaf.fixed_indent and lines[start_row + 1]:sub(1, start_col) ~= indent
+    local reindented = stays_line_start and not leaf.fixed_indent and lines[start_row + 1]:sub(1, start_col) ~= indent
     for _, line in ipairs(inner.blanks(index, place, reindented)) do
       edit(line.row, 0, line.row, line.old_length, line.text)
     end

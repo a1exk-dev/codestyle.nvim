@@ -59,8 +59,8 @@ function M.new(tree)
       local shifted = false
       for index, place in ipairs(places) do
         local alignment = tree.leaves[index].alignment
-        if alignment and alignment.backward_shift and place.shifts and may_shift(alignment, place.moves_with) then
-          counts_from[alignment] = vim.tbl_extend('force', counts_from[alignment] or {}, place.moves_with)
+        if alignment and alignment.backward_shift and place.shifts and may_shift(alignment, place.natural_groups) then
+          counts_from[alignment] = vim.tbl_extend('force', counts_from[alignment] or {}, place.natural_groups)
           local first = places[tree.first_aligned[alignment]]
           if place.natural_col > (columns[alignment] or first.natural_col) then
             columns[alignment] = place.natural_col
