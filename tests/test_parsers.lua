@@ -38,11 +38,17 @@ end
 T['real buffer'] = MiniTest.new_set()
 
 for _, row in ipairs({
-  { name = 'the first parser reads the text', lines = { 'x=1' }, output = { 'x = 1' } },
-  { name = 'both parsers read the text', lines = { 'x=1;' }, output = { 'x = 1;' } },
-  { name = 'only the second parser reads the text', lines = { 'int x=1;' }, output = { 'int x  =  1;' } },
+  { name = 'the first parser reads the text', filetype = 'twoparsers', lines = { 'x=1' }, output = { 'x = 1' } },
+  { name = 'both parsers read the text', filetype = 'twoparsers', lines = { 'x=1;' }, output = { 'x = 1;' } },
+  {
+    name = 'only the second parser reads the text',
+    filetype = 'twoparsers',
+    lines = { 'int x=1;' },
+    output = { 'int x  =  1;' },
+  },
   {
     name = 'no parser reads the text',
+    filetype = 'twoparsers',
     lines = { 'x=1;', ')', 'y=2;' },
     output = { 'x = 1;', ')', 'y = 2;' },
   },
@@ -60,12 +66,13 @@ for _, row in ipairs({
   },
   {
     name = 'Arrangement uses the parser that reads the text',
+    filetype = 'twoparsers',
     lines = { 'int b=1;', 'int a=2;' },
     output = { 'int a  =  2;', 'int b  =  1;' },
   },
 }) do
   T['real buffer'][row.name] = function()
-    expect.equality(format(row.filetype or 'twoparsers', row.lines), row.output)
+    expect.equality(format(row.filetype, row.lines), row.output)
   end
 end
 
