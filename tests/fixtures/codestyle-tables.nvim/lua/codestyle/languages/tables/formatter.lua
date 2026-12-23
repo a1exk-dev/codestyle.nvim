@@ -1,8 +1,10 @@
 -- The fake `tables` formatter: the items of each table have a normal Indent
 -- and share one Wrap, whose type can differ for nested tables. The Gaps inside
 -- its braces get a line break when the table is on 2 or more lines. The Gap
--- after a comment has no Spacing.
+-- after a comment has no Spacing. The `=` of the fields of one table can share a
+-- backward-shift Alignment.
 
+local alignment = require('codestyle.alignment')
 local block = require('codestyle.block')
 local indent = require('codestyle.indent')
 local spacing_builder = require('codestyle.spacing_builder')
@@ -27,7 +29,11 @@ local function build_node(node, values, nested)
     local own_items = nested and values.wrap.nested_items ~= 'same'
     local wrap_type = wrap_types[own_items and values.wrap.nested_items or values.wrap.items]
     local items = wrap_type and wrap.new(wrap_type, { wrap_first = values.wrap.first_item }) or nil
+    local equals = values.align.fields and alignment.new({ backward_shift = true }) or nil
     for _, child in ipairs(children) do
+      for _, part in ipairs(child.children) do
+        part.alignment = part.type == '=' and equals or nil
+      end
       if not punctuation[child.type] then
         child.indent = indent.normal()
         child.wrap = items
@@ -76,6 +82,8 @@ return {
     .spaces(function(values)
       return within_braces(values) and 1 or 0
     end, breaks_in_braces)
+    .around_inside('=', 'field')
+    .spaces(1)
     .before(',')
     .none()
     .after(',')

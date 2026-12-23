@@ -26,7 +26,14 @@
 -- that only the breaks decide. The sets of breaks are finite, so these columns
 -- have a largest value. The same is then true for each group that counts only
 -- from such groups, and so on for all. A shift only goes right, by whole
--- columns, so each group shifts a finite number of times.
+-- columns, so each group shifts a finite number of times. Only a later member
+-- starts to shift a group, as in `AbstractBlockAlignmentProcessor`, so a lone
+-- member never moves.
+--
+-- A pass that chops a group, or that asks for a new dependent break, drops all
+-- shifts: they come from lines that the new breaks split. Each Wrap is chopped
+-- once and each dependent break is new once, so this happens a finite number of
+-- times, and the text above is true for the passes between two drops.
 --
 -- A Gap that touches a read-only part keeps its line feeds and spaces, and a
 -- line whose leading indent touches one keeps its indent; the pass places the
@@ -666,8 +673,8 @@ function M.edits(root, lines, options)
     return added
   end
 
-  --- Shifts each backward-shift group to its member furthest right. Returns
-  --- whether a group moved.
+  --- Shifts each backward-shift group to its member furthest right, when that is
+  --- not the first one. Returns whether a group moved.
   ---@param places codestyle.Place[]
   ---@return boolean
   local function shift_groups(places)
@@ -676,7 +683,7 @@ function M.edits(root, lines, options)
       local alignment = leaves[index].alignment
       if alignment and alignment.backward_shift and place.shifts and may_shift(alignment, place.moves_with) then
         counts_from[alignment] = vim.tbl_extend('force', counts_from[alignment] or {}, place.moves_with)
-        if place.natural_col > (anchors[alignment] or -1) then
+        if place.natural_col > (anchors[alignment] or places[first_aligned[alignment]].natural_col) then
           anchors[alignment] = place.natural_col
           shifted = true
         end
@@ -687,8 +694,14 @@ function M.edits(root, lines, options)
 
   local places ---@type codestyle.Place[]?
   repeat
+    local chops = wraps.chops()
     places = pass()
-    if add_dependent_breaks(places) then
+    local restart = add_dependent_breaks(places)
+    if restart or wraps.chops() > chops then
+      restart = restart or next(anchors) ~= nil
+      anchors, counts_from = {}, {}
+    end
+    if restart then
       places = nil
     elseif not wrapping then
       wrapping = true

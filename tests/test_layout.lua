@@ -703,6 +703,38 @@ T['Alignment']['a member behind a moved comment does not shift the column that t
   })
 end
 
+for _, row in ipairs({
+  {
+    name = 'a lone member does not keep a column from before its line break',
+    lines = { 'x = {aa = {aaaa = 1}, bbb = 1}' },
+    expected = { 'x = {', '    aa  = {', '        aaaa = 1', '    },', '    bbb = 1', '}' },
+  },
+  {
+    name = 'a group that a Wrap chops does not keep the column of the line before the chop',
+    lines = { 'x = {a = 1, bbb = {a = {},', 'bbbbb = 11}, cc = 111}' },
+    expected = {
+      'x = {',
+      '    a   = 1,',
+      '    bbb = {',
+      '        a     = {},',
+      '        bbbbb = 11',
+      '    },',
+      '    cc  = 111',
+      '}',
+    },
+  },
+}) do
+  T['Alignment'][row.name] = function()
+    local wrap = { items = 'chop_down', first_item = true, hard_wrap_at = 20 }
+    expect_stable({
+      filetype = 'tables',
+      languages = { tables = { align = { fields = true }, wrap = wrap } },
+      lines = row.lines,
+      expected = row.expected,
+    })
+  end
+end
+
 T['inner lines'] = MiniTest.new_set()
 
 for _, row in ipairs({
