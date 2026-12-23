@@ -41,6 +41,13 @@ Each Language Plugin has its own help file with the tag |codestyle-<id>|,
 where `<id>` is its language id, such as `:help codestyle-json`. It lists the
 language's filetypes, parsers and Options.
 
+A Language Plugin can list several parsers. For each text, the Core uses the
+first installed one that finds no syntax error. When each of them finds one,
+the Core uses the first installed parser. A Language Plugin can also read the
+buffer's 'filetype', so two filetypes of one language, such as `json` and
+`json5`, can give different results. The Preview gives no filetype, and always
+highlights with the first installed parser.
+
 The language `general` is part of the Core. It holds the Options that every
 language shares: "Hard wrap at", "Do not format" and the formatter markers
 (`@formatter:off` and `@formatter:on`).
@@ -166,6 +173,10 @@ A buffer that no Language Plugin claims gives one warning and stays as it
 was. When its parser is missing, nothing is formatted, and one warning says
 what to install. A syntax error gives no notice: the code around it is
 formatted and the broken part is kept as written.
+
+When a multi-line comment moves, its other lines can move with its first line
+by the same number of columns. The Language Plugin decides this. A multi-line
+string keeps its text.
 
 A real buffer is always formatted with the saved Code Style, never with the
 unsaved changes of the Menu.

@@ -5,7 +5,7 @@
 
 ---@class codestyle.Choice
 ---@field language string the language id
----@field parser string
+---@field parsers string[] the installed parsers of the filetype's list, in order; the text picks one of them
 
 ---@alias codestyle.NoChoiceReason
 ---| 'no_claim' no plugin claims the buffer
@@ -24,6 +24,8 @@
 ---@class codestyle.Selector
 ---@field choose fun(buf: integer): codestyle.Choice?, codestyle.NoChoice?
 
+local installed_parsers = require('codestyle.parsers').installed
+
 local M = {}
 
 --- The keys that stand for a filetype, as `vim.treesitter.language.get_lang`
@@ -33,6 +35,20 @@ local M = {}
 local function filetype_keys(filetype)
   local base = filetype:match('^([^.]+)%.')
   return base and { filetype, base } or { filetype }
+end
+
+--- The parser names of a filetype in a spec's `parsers`: the list of its whole
+--- name, else of its base, else `default`.
+---@param parsers table<string, string[]>
+---@param filetype string
+---@return string[]
+function M.parser_names(parsers, filetype)
+  for _, key in ipairs(filetype_keys(filetype)) do
+    if parsers[key] then
+      return parsers[key]
+    end
+  end
+  return parsers.default
 end
 
 --- A `match(buf)` that is true when the buffer's file name matches one of the
@@ -162,15 +178,10 @@ function M.new(deps)
     if status.kind == 'refused' or status.kind == 'formatting_off' then
       return nil, { reason = status.kind, filetype = filetype, language = id, message = status.reason }
     end
-    local parsers = registry.get(id).parsers
-    local names
-    for _, key in ipairs(vim.list_extend(filetype_keys(filetype), { 'default' })) do
-      names = names or parsers[key]
-    end
-    for _, name in ipairs(names) do
-      if vim.treesitter.language.add(name) then
-        return { language = id, parser = name }
-      end
+    local names = M.parser_names(registry.get(id).parsers, filetype)
+    local installed = installed_parsers(names)
+    if #installed > 0 then
+      return { language = id, parsers = installed }
     end
     return nil,
       {

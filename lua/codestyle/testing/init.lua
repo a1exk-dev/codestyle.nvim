@@ -8,7 +8,9 @@
 --
 --   A format case formats `input.*` with the stored values of `codestyle.json`,
 --   over the lines of `range` when it has one, and must give `output.*`. It
---   runs twice (ADR-0016).
+--   runs twice (ADR-0016). `ctx.filetype` is the filetype that
+--   `vim.filetype.match` finds for the name of `input.*`, and `spec.parsers`
+--   gives the parsers of that filetype, else of `default`.
 --
 --   An import case has a hand-written `scheme.xml`, a `<code_scheme>` (ADR-0010),
 --   and a `codestyle.json`. The check imports `scheme.xml` as the Menu does. The
@@ -36,6 +38,7 @@
 
 local cases = require('codestyle.testing.cases')
 local checks = require('codestyle.testing.checks')
+local parsers = require('codestyle.parsers')
 
 ---@alias codestyle.testing.Verdict
 ---| 'pass' the check passed and was not expected to fail
@@ -81,24 +84,41 @@ local function count(results)
   return counts
 end
 
----@param registry codestyle.Registry
----@param language string
----@return string? parser
----@return string? problem
-local function parser_of(registry, language)
-  local status = registry.status(language)
-  if not status then
-    return nil, ('no installed Language Plugin has the language id "%s"'):format(language)
-  elseif status.kind == 'refused' or status.kind == 'formatting_off' then
-    return nil, ('the Language Plugin of "%s" is not used: %s'):format(language, status.reason)
-  end
-  local parsers = (registry.get(language) --[[@as codestyle.Spec]]).parsers.default or {}
-  for _, parser in ipairs(parsers) do
-    if vim.treesitter.language.add(parser) then
-      return parser
+--- The parsers of all lists of a spec, each once, `default` first.
+---@param lists table<string, string[]>
+---@return string[]
+local function all_parsers(lists)
+  local filetypes = vim.tbl_keys(lists)
+  table.sort(filetypes, function(a, b)
+    return a ~= b and (a == 'default' or b ~= 'default' and a < b)
+  end)
+  local names = {} ---@type string[]
+  for _, filetype in ipairs(filetypes) do
+    for _, name in ipairs(lists[filetype]) do
+      if not vim.list_contains(names, name) then
+        table.insert(names, name)
+      end
     end
   end
-  return nil, ('no parser of "%s" is installed: %s'):format(language, table.concat(parsers, ', '))
+  return names
+end
+
+--- A case whose own filetype has no installed parser fails alone, so only a
+--- language with none at all stops the run.
+---@param registry codestyle.Registry
+---@param language string
+---@return string? problem why the run cannot start
+local function start_problem(registry, language)
+  local status = registry.status(language)
+  if not status then
+    return ('no installed Language Plugin has the language id "%s"'):format(language)
+  elseif status.kind == 'refused' or status.kind == 'formatting_off' then
+    return ('the Language Plugin of "%s" is not used: %s'):format(language, status.reason)
+  end
+  local names = all_parsers((registry.get(language) --[[@as codestyle.Spec]]).parsers)
+  if #parsers.installed(names) == 0 then
+    return parsers.none_installed(language, names)
+  end
 end
 
 --- Runs the checks and returns the report. It changes no file.
@@ -117,8 +137,8 @@ function M.run(opts)
   ---@type codestyle.testing.Report
   local report = { language = opts.language, ok = false, results = {}, counts = count({}), notices = messages }
 
-  local parser, problem = parser_of(registry, opts.language)
-  if not parser then
+  local problem = start_problem(registry, opts.language)
+  if problem then
     report.error = problem
     return report
   end
@@ -126,7 +146,6 @@ function M.run(opts)
     registry = registry,
     format_run = core.format_run,
     language = opts.language,
-    parser = parser,
     draft = core.draft,
     -- The Menu's import, but without its notices: the outcome of a case tells what the import found.
     scheme_xml = require('codestyle.scheme_xml').new({

@@ -24,6 +24,7 @@ local core = require('codestyle.instance').new({
 })
 local registry, format_run = core.registry, core.format_run
 local code_style = require('codestyle.code_style')
+local installed_parsers = require('codestyle.parsers').installed
 
 ---@param values number[]
 ---@return number
@@ -32,22 +33,12 @@ local function median(values)
   return values[math.ceil(#values / 2)]
 end
 
----@param spec codestyle.Spec
----@return string?
-local function parser_of(spec)
-  for _, parser in ipairs(spec.parsers.default or {}) do
-    if vim.treesitter.language.add(parser) then
-      return parser
-    end
-  end
-end
-
 local style = code_style.new({ version = 1, languages = {} }, registry)
 for _, id in ipairs(code_style.used_languages(registry)) do
   local spec = registry.get(id) --[[@as codestyle.Spec]]
-  local parser = parser_of(spec)
+  local parsers = installed_parsers(spec.parsers.default or {})
   for _, tab in ipairs(spec.tabs or {}) do
-    if tab.sample and not parser then
+    if tab.sample and #parsers == 0 then
       io.stdout:write(
         ('%s %s: no parser of %s is installed\n'):format(id, tab.name, table.concat(spec.parsers.default or {}, ', '))
       )
@@ -60,7 +51,7 @@ for _, id in ipairs(code_style.used_languages(registry)) do
         local result, failure = format_run.run({
           lines = vim.deepcopy(tab.sample --[[@as string[] ]]),
           language = id,
-          parser = parser --[[@as string]],
+          parsers = parsers,
           code_style = style,
           timings = true,
         })

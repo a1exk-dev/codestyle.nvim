@@ -5,6 +5,8 @@
 local code_style = require('codestyle.code_style')
 local json = require('codestyle.json')
 local migrations = require('codestyle.migrations')
+local parsers_of = require('codestyle.parsers')
+local selector = require('codestyle.selector')
 local tree = require('codestyle.tree')
 
 --- What the check of one case found.
@@ -55,7 +57,7 @@ end
 --- Formats a case twice and compares the first output with the expected text and the
 --- second with the first.
 ---@param case codestyle.testing.FormatCase
----@param deps { registry: codestyle.Registry, format_run: codestyle.FormatRun, language: string, parser: string }
+---@param deps { registry: codestyle.Registry, format_run: codestyle.FormatRun, language: string }
 ---@return codestyle.testing.Outcome
 function M.format(case, deps)
   if not case.output then
@@ -64,6 +66,14 @@ function M.format(case, deps)
   local stored, problem = stored_values(case.codestyle, deps)
   if not stored then
     return fail(problem --[[@as string]])
+  end
+  -- The case formats as a buffer of its input file would (ADR-0015).
+  local filetype = vim.filetype.match({ filename = vim.fs.basename(case.input_path) })
+  local spec = deps.registry.get(deps.language) --[[@as codestyle.Spec]]
+  local names = selector.parser_names(spec.parsers, filetype or '')
+  local parsers = parsers_of.installed(names)
+  if #parsers == 0 then
+    return fail(parsers_of.none_installed(deps.language, names))
   end
   local range ---@type codestyle.Range?
   if case.range then
@@ -81,7 +91,8 @@ function M.format(case, deps)
     local result, failure = deps.format_run.run({
       lines = vim.deepcopy(lines),
       language = deps.language,
-      parser = deps.parser,
+      filetype = filetype,
+      parsers = parsers,
       code_style = style,
       range = range,
       path = case.input_path,

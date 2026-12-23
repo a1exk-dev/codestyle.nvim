@@ -79,11 +79,13 @@ function M.new(deps)
     if not code_style then
       return nil, 'the Code Style file of this buffer is broken; see the error above'
     end
+    local filetype = vim.bo[buf].filetype
     local path = vim.api.nvim_buf_get_name(buf)
     local result, failure = deps.format_run.run({
       lines = lines,
       language = choice.language,
-      parser = choice.parser,
+      filetype = filetype ~= '' and filetype or nil,
+      parsers = choice.parsers,
       code_style = code_style,
       range = range and { start_row = range[1] - 1, end_row = range[2] - 1 },
       path = path ~= '' and path or nil,
