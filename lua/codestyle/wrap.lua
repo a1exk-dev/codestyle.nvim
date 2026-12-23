@@ -2,7 +2,8 @@
 -- `Wrap`. Blocks that share one Wrap object form one wrap group: the engine
 -- may start a line before each of them. When the members of one group are
 -- inside a member of another, the outer group breaks first on a line that
--- passes the right margin.
+-- passes the right margin. The first member of a group gets a line break only
+-- with `wrap_first`, for each type.
 
 ---@alias codestyle.WrapType
 ---| 'normal' # wrap if long: a line break before the last member that keeps the line within the margin

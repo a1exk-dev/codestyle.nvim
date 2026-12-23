@@ -8,27 +8,27 @@
 -- indent of each line from the parent chain, the spaces of each Gap on a line,
 -- and Alignment. A Wrap can break the line before a leaf, or send the pass back
 -- to an earlier leaf (`engine/wrap_processor.lua`, which tells why each pass
--- ends). A backward-shift Alignment that finds a column further right starts
--- the pass again.
+-- ends). A finished pass can ask for another one, for the 2 reasons below.
 --
--- A Gap whose Spacing depends on its parent gets a line break when a finished
+-- First, a Gap whose Spacing depends on its parent gets a line break when a
 -- pass puts the parent on 2 or more lines (`DependentSpacingEngine`). These
--- breaks are never dropped, so at most one more pass runs for each such Gap.
--- The first passes use no Wraps, so the breaks that the text and the Spacing
--- give come before the right margin. Each later pass chooses the breaks of
--- the Wraps again for its lines; chopped groups stay chopped, as upstream.
+-- breaks are never dropped, so they ask for at most one pass for each such Gap.
+-- When there are such Gaps, the first passes use no Wraps, so the breaks that
+-- the text and the Spacing give come before the right margin. Each later pass
+-- chooses the breaks of the Wraps again for its lines, but keeps the facts of
+-- the Wrap processor: a chopped group stays chopped, as upstream.
 --
--- The shifts of Alignments end too, whatever breaks the passes choose. Each
+-- Second, a backward-shift Alignment whose later member is further right shifts
+-- its group. These shifts end too, whatever breaks the passes choose. Each
 -- leaf knows the backward-shift groups that its column moves with. A member can
 -- shift its group only when the group is recorded as counting from these
--- groups, and a record that would close a cycle is refused. The records go in
--- text order, so a second run refuses the same ones. So a group that counts from no other has columns
--- that only the breaks decide. The sets of breaks are finite, so these columns
--- have a largest value. The same is then true for each group that counts only
--- from such groups, and so on for all. A shift only goes right, by whole
--- columns, so each group shifts a finite number of times. Only a later member
--- starts to shift a group, as in `AbstractBlockAlignmentProcessor`, so a lone
--- member never moves.
+-- groups, and a record that would close a cycle is refused (ADR-0021). So a
+-- group that counts from no other has columns that only the breaks decide. The
+-- sets of breaks are finite, so these columns have a largest value. The same is
+-- then true for each group that counts only from such groups, and so on for
+-- all. A shift only goes right, by whole columns, so each group shifts a finite
+-- number of times. The first member alone starts no shift, as in
+-- `AbstractBlockAlignmentProcessor`, so a lone member never moves.
 --
 -- A pass that chops a group, or that asks for a new dependent break, drops all
 -- shifts: they come from lines that the new breaks split. Each Wrap is chopped
@@ -191,7 +191,9 @@ end
 
 --- The edits that give each Gap the layout that its Spacing, the Indents,
 --- the Wraps and the Alignments ask for. A Gap that no rule covers keeps its
---- line breaks and its spaces; only the indent of a line it starts changes.
+--- line breaks, and its spaces on one line. Only a Wrap can break it, only an
+--- Alignment can widen it, and its blank lines and the indent of the line that
+--- it starts are written as for each other Gap.
 ---@param root codestyle.Block
 ---@param lines string[]
 ---@param options codestyle.LayoutOptions

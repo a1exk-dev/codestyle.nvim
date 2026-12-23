@@ -27,7 +27,7 @@
 local M = {}
 
 ---@class codestyle.WrapProcessor
----@field start_pass fun() forgets the current line, before a pass from the first leaf
+---@field start_pass fun() forgets the current line, but no fact and no break, before a pass from the first leaf
 ---@field visit fun(index: integer, has_line_feed: boolean, too_long: boolean): boolean, integer? whether a Wrap breaks the line before the leaf, or the leaf to go back to
 ---@field chops fun(): integer how many chop-down groups are chopped, a number that only grows
 
@@ -70,6 +70,9 @@ function M.new(root, leaves)
   local chops = 0 -- the size of `chopped`
   local ignored = {} ---@type table<integer, table<codestyle.Wrap, table<codestyle.Wrap, true>>> by leaf and nested Wrap, the outer Wraps that do not count
 
+  -- These 2 stay between passes too, as the line feeds of a `WhiteSpace` and the
+  -- chop start of a `WrapImpl` do upstream. They only help to choose where a
+  -- visit goes back to, so the visits end with any values of them.
   local broken = {} ---@type table<integer, true> leaves that a Wrap put on a new line at their last visit
   local chop_start = {} ---@type table<codestyle.Wrap, integer> the first leaf of a group that is not chopped
   local candidate ---@type integer? the leaf that breaks when the line is too long
