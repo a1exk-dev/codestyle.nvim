@@ -21,6 +21,14 @@ function M.installed(names)
   return found
 end
 
+--- What `codestyle.testing` reports when no parser of a list is installed.
+---@param language string
+---@param names string[]
+---@return string
+function M.none_installed(language, names)
+  return ('no parser of "%s" is installed: %s'):format(language, table.concat(names, ', '))
+end
+
 --- Parses with each parser in turn, until a tree has no error.
 ---@param parsers string[] the installed parsers, one or more
 ---@param parse fun(parser: string): TSNode
