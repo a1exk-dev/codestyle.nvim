@@ -126,7 +126,7 @@ for _, row in ipairs({
   T['Embed Point'][row.name] = function()
     ---@param part string[]
     local function fenced(part)
-      return vim.iter({ '```twoparsers', part, '```', '' }):flatten():totable()
+      return vim.list_extend(vim.list_extend({ '```twoparsers' }, part), { '```', '' })
     end
 
     expect.equality(format('markdown', fenced(row.part)), fenced(row.output))
