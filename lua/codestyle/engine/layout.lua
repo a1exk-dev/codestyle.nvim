@@ -18,6 +18,16 @@
 -- give come before the right margin. Each later pass chooses the breaks of
 -- the Wraps again for its lines; chopped groups stay chopped, as upstream.
 --
+-- The shifts of Alignments end too, whatever breaks the passes choose. Each
+-- leaf knows the backward-shift groups that its column moves with. A member can
+-- shift its group only when the group is recorded as counting from these
+-- groups, and a record that would close a cycle is refused. The records go in
+-- text order, so a second run refuses the same ones. So a group that counts from no other has columns
+-- that only the breaks decide. The sets of breaks are finite, so these columns
+-- have a largest value. The same is then true for each group that counts only
+-- from such groups, and so on for all. A shift only goes right, by whole
+-- columns, so each group shifts a finite number of times.
+--
 -- A Gap that touches a read-only part keeps its line feeds and spaces, and a
 -- line whose leading indent touches one keeps its indent; the pass places the
 -- leaves after them from where they are. A line's indent change is its own
@@ -65,6 +75,9 @@ local MAX_ONE_LINE_WIDTH = 1000
 ---@field fixed_gap boolean the Gap before the leaf keeps its line feeds, and its spaces on one line
 ---@field fixed_indent boolean the leaf keeps its column when it starts a line
 
+--- A set of Alignments. Leaves share it, so it is never changed.
+---@alias codestyle.AlignmentSet table<codestyle.Alignment, true>
+
 --- Where one pass puts a leaf.
 ---@class (private) codestyle.Place
 ---@field line_feeds integer the line feeds of the Gap before the leaf
@@ -73,17 +86,18 @@ local MAX_ONE_LINE_WIDTH = 1000
 ---@field keep boolean the Gap before the leaf keeps its text
 ---@field spaces integer the spaces of the Gap before the leaf, when it has no line feed
 ---@field natural_col integer the column before Alignment moved the leaf
----@field source? integer the leaf whose column the line counts from
+---@field moves_with codestyle.AlignmentSet the backward-shift groups that `natural_col` moves with
+---@field fixed boolean Alignment does not move the leaf
+---@field shifts boolean the leaf is the first of its group on the line, so it can shift the group
 
 --- The state of a pass before a leaf, to go back to it.
 ---@class (private) codestyle.PassState
 ---@field line integer
 ---@field col integer
----@field line_first integer
----@field line_source? integer
+---@field line_moves_with codestyle.AlignmentSet
 ---@field aligned_line? integer of the leaf's Alignment
 ---@field first_col? integer of the leaf's Alignment
----@field widest? integer of the leaf's Alignment
+---@field first_moves_with? codestyle.AlignmentSet of the leaf's Alignment
 
 --- The leaves of the tree in text order, the indexes of each Block's first and
 --- last leaf, and the parent of each Block.
@@ -325,6 +339,28 @@ function M.edits(root, lines, options)
   local dependent_breaks = {} ---@type table<integer, true> leaves on a new line because their parent has 2 or more lines
   local wrapping = #dependents == 0 -- whether the pass uses the Wraps
   local anchors = {} ---@type table<codestyle.Alignment, integer> columns of backward-shift groups
+  local counts_from = {} ---@type table<codestyle.Alignment, codestyle.AlignmentSet> the groups that each backward-shift group counts from
+
+  --- Whether a leaf that moves with these groups may shift `alignment`: none of
+  --- them is the group itself or counts from it.
+  ---@param alignment codestyle.Alignment
+  ---@param groups codestyle.AlignmentSet
+  ---@param seen? codestyle.AlignmentSet
+  ---@return boolean
+  local function may_shift(alignment, groups, seen)
+    seen = seen or {}
+    for group in pairs(groups) do
+      if group == alignment then
+        return false
+      elseif not seen[group] then
+        seen[group] = true
+        if not may_shift(alignment, counts_from[group] or {}, seen) then
+          return false
+        end
+      end
+    end
+    return true
+  end
 
   --- The line feeds of the Gap before a leaf without its Wraps.
   ---@param index integer
@@ -366,14 +402,13 @@ function M.edits(root, lines, options)
   end
 
   --- One pass.
-  ---@return codestyle.Place[], table<codestyle.Alignment, integer>
+  ---@return codestyle.Place[]
   local function pass()
     local places = {} ---@type codestyle.Place[]
     local states = {} ---@type codestyle.PassState[]
-    local line, col, line_first = 0, 0, 1
+    local line, col = 0, 0
     local aligned_line = {} ---@type table<codestyle.Alignment, integer>
     local first_col = {} ---@type table<codestyle.Alignment, integer>
-    local widest = {} ---@type table<codestyle.Alignment, integer>
     -- The Blocks whose column contains the Indent of a first child, so their
     -- other children count from a Block above (IntelliJ's
     -- `CAN_USE_FIRST_CHILD_INDENT_AS_BLOCK_INDENT`, inverted).
@@ -461,30 +496,9 @@ function M.edits(root, lines, options)
       return column
     end
 
-    -- The leaf whose column the line of each leaf counts from.
-    local sources = {} ---@type table<integer, integer>
-    local line_source ---@type integer?
-    local line_starts = {} ---@type table<integer, integer> the first leaf on the line of each leaf
-
-    --- Whether the column of a leaf counts from a member of the group. Such a
-    --- leaf must not shift the group, because each shift would move it again.
-    ---@param index integer
-    ---@param alignment codestyle.Alignment
-    ---@return boolean
-    local function counts_from(index, alignment)
-      local source = sources[index]
-      while source do
-        -- A leaf that moves its inner lines counts from each leaf before it on its line.
-        local first = leaves[source].block.move_inner_lines and line_starts[source] or source
-        for member = first, source do
-          if leaves[member].alignment == alignment then
-            return true
-          end
-        end
-        source = sources[source]
-      end
-      return false
-    end
+    local moves_with = {} ---@type table<integer, codestyle.AlignmentSet> the groups that the column of each leaf moves with
+    local first_moves_with = {} ---@type table<codestyle.Alignment, codestyle.AlignmentSet> the same for the leaf of `first_col`
+    local line_moves_with = {} ---@type codestyle.AlignmentSet
 
     --- Where the leaf goes with these line feeds before it.
     ---@param index integer
@@ -495,15 +509,17 @@ function M.edits(root, lines, options)
       local start_row, start_col = range(leaf)
       local starts_line = index == 1 or line_feeds > 0
       starts[index] = starts_line
-      local new_line, new_col, source = line + line_feeds, col, line_source
+      local new_line, new_col, groups = line + line_feeds, col, line_moves_with
       local keep, fixed = false, false
       if starts_line then
-        source = nil
+        groups = {}
         fixed = leaf.fixed_indent
         if fixed then
           new_col = width(lines[start_row + 1]:sub(1, start_col), options.indent(leaf.block).tab_size)
         else
+          local source
           new_col, source = line_column(index)
+          groups = source and moves_with[source] or {}
         end
       else
         local spaces
@@ -528,7 +544,9 @@ function M.edits(root, lines, options)
         keep = keep,
         spaces = new_col - col,
         natural_col = natural_col,
-        source = source,
+        moves_with = groups,
+        fixed = fixed,
+        shifts = false,
       }
     end
 
@@ -542,28 +560,28 @@ function M.edits(root, lines, options)
       states[index] = {
         line = line,
         col = col,
-        line_first = line_first,
-        line_source = line_source,
+        line_moves_with = line_moves_with,
         aligned_line = alignment and aligned_line[alignment],
         first_col = alignment and first_col[alignment],
-        widest = alignment and widest[alignment],
+        first_moves_with = alignment and first_moves_with[alignment],
       }
       places[index] = place
-      sources[index] = place.source
-      line, line_source = place.line, place.source
-      line_first = starts[index] and index or line_first
-      -- After a leaf on 2 or more lines, `line_first` is that leaf.
-      line_starts[index] = line_first
+      line, line_moves_with = place.line, place.moves_with
 
       if alignment and aligned_line[alignment] ~= line then
         aligned_line[alignment] = line
-        if not counts_from(index, alignment) then
-          widest[alignment] = math.max(widest[alignment] or 0, place.natural_col)
-        end
+        place.shifts = true
         if not (anchors[alignment] or first_col[alignment]) then
           first_col[alignment] = place.natural_col
+          first_moves_with[alignment] = place.moves_with
+        end
+        if not place.fixed then
+          local group = alignment.backward_shift and { [alignment] = true } or {}
+          line_moves_with = vim.tbl_extend('force', line_moves_with, first_moves_with[alignment] or {}, group)
         end
       end
+
+      moves_with[index] = line_moves_with
 
       for _, block in ipairs(leaf.chain) do
         indented_first[block] = nil -- from a visit before the pass went back
@@ -580,9 +598,8 @@ function M.edits(root, lines, options)
       col = column_after(leaf, place.col, shift_of(index, leaf, place.col, place.line_feeds))
       if start_row ~= end_row then
         line = line + end_row - start_row
-        line_first = index
-        -- The text after moved inner lines counts from the leaf that moves them.
-        line_source = leaf.block.move_inner_lines and index or nil
+        -- The text after moved inner lines moves with the leaf that moves them.
+        line_moves_with = leaf.block.move_inner_lines and line_moves_with or {}
       end
     end
 
@@ -592,11 +609,11 @@ function M.edits(root, lines, options)
     local function go_back(target, index)
       for placed = index - 1, target, -1 do
         local state, alignment = states[placed], leaves[placed].alignment
-        line, col, line_first, line_source = state.line, state.col, state.line_first, state.line_source
+        line, col, line_moves_with = state.line, state.col, state.line_moves_with
         if alignment then
           aligned_line[alignment] = state.aligned_line
           first_col[alignment] = state.first_col
-          widest[alignment] = state.widest
+          first_moves_with[alignment] = state.first_moves_with
         end
       end
     end
@@ -625,7 +642,7 @@ function M.edits(root, lines, options)
         index = index + 1
       end
     end
-    return places, widest
+    return places
   end
 
   --- Records the dependent line breaks that the places of a finished pass ask
@@ -649,22 +666,35 @@ function M.edits(root, lines, options)
     return added
   end
 
+  --- Shifts each backward-shift group to its member furthest right. Returns
+  --- whether a group moved.
+  ---@param places codestyle.Place[]
+  ---@return boolean
+  local function shift_groups(places)
+    local shifted = false
+    for index, place in ipairs(places) do
+      local alignment = leaves[index].alignment
+      if alignment and alignment.backward_shift and place.shifts and may_shift(alignment, place.moves_with) then
+        counts_from[alignment] = vim.tbl_extend('force', counts_from[alignment] or {}, place.moves_with)
+        if place.natural_col > (anchors[alignment] or -1) then
+          anchors[alignment] = place.natural_col
+          shifted = true
+        end
+      end
+    end
+    return shifted
+  end
+
   local places ---@type codestyle.Place[]?
   repeat
-    local widest
-    places, widest = pass()
+    places = pass()
     if add_dependent_breaks(places) then
       places = nil
     elseif not wrapping then
       wrapping = true
       places = nil
-    else
-      for alignment, column in pairs(widest) do
-        if alignment.backward_shift and column > (anchors[alignment] or -1) then
-          anchors[alignment] = column
-          places = nil
-        end
-      end
+    elseif shift_groups(places) then
+      places = nil
     end
   until places
   ---@cast places codestyle.Place[]

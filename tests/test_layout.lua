@@ -681,6 +681,17 @@ T['Alignment']['a member behind an aligned container does not shift the column t
   expect.equality(child:lines(buf), expected)
 end
 
+T['Alignment']['two groups that shift each other end'] = function()
+  -- The comment in the value of `a` counts from the column of the values, and
+  -- the value of `b` is behind a comment, so each shift asks for the next one.
+  expect_stable({
+    filetype = 'luabody',
+    languages = {},
+    lines = { 't={', 'a={', '1, --[[x]]', '},', 'b=--[[y]] 2', '}' },
+    expected = { 't={', '    a={', '          1, --[[x]]', '      },', '    b=       --[[y]] 2', '}' },
+  })
+end
+
 T['Alignment']['a member behind a moved comment does not shift the column that the comment counts from'] = function()
   -- The value of `b` is on the last line of the comment, which moves with the
   -- value of `a`, so a shift to `b` would never end.
