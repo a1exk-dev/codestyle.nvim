@@ -236,6 +236,54 @@ T['codestyle.testing']['fails a case when no parser of its filetype is installed
   })
 end
 
+--- Runs `codestyle.testing` over two cases, one of the filetype `oneparser` and one with no
+--- parser list, for a new language `listed` with these parsers.
+---@param parsers table<string, string[]>
+---@return table report
+local function run_listed(parsers)
+  local plugin, dir = child.paths.root .. '/listed.nvim', child.paths.root .. '/cases'
+  local spec = {
+    api = 1,
+    id = 'listed',
+    name = 'Listed',
+    filetypes = { 'listed' },
+    parsers = parsers,
+    options = { { key = 'conversion.drop_types', type = 'boolean', default = false, label = 'Drop types' } },
+    formatter = 'codestyle.languages.twoparsers.formatter',
+  }
+  child:write_file(plugin .. '/lua/codestyle/languages/listed.lua', 'return ' .. vim.inspect(spec))
+  for name, input in pairs({ default = 'input.txt', oneparser = 'input.one' }) do
+    child:write_file(('%s/%s/codestyle.json'):format(dir, name), '{}')
+    child:write_file(('%s/%s/%s'):format(dir, name, input), 'x=1;\n')
+    child:write_file(('%s/%s/output.txt'):format(dir, name), 'x = 1;\n')
+  end
+  child.lua(
+    [[
+      vim.opt.runtimepath:append(...)
+      vim.filetype.add({ extension = { one = 'oneparser' } })
+    ]],
+    { plugin }
+  )
+  return child.lua("return require('codestyle.testing').run(...)", { { language = 'listed', cases_dir = dir } })
+end
+
+T['codestyle.testing']['formats the cases of a filetype whose parser is installed without a `default` one'] = function()
+  local report = run_listed({ default = { 'no_such_parser' }, oneparser = { 'lua' } })
+
+  expect.equality(report.error, nil)
+  expect.equality(report.results, {
+    { id = 'case/default', verdict = 'fail', message = 'no parser of "listed" is installed: no_such_parser' },
+    { id = 'case/oneparser', verdict = 'pass' },
+  })
+end
+
+T['codestyle.testing']['does not start when no parser of any list is installed'] = function()
+  local report = run_listed({ default = { 'no_such_b', 'no_such_a' }, oneparser = { 'no_such_a', 'no_such_c' } })
+
+  expect.equality(report.error, 'no parser of "listed" is installed: no_such_b, no_such_a, no_such_c')
+  expect.equality(report.ok, false)
+end
+
 T['codestyle.testing']['formats each case with the parser that reads its input'] = function()
   local dir = child.paths.root .. '/cases'
   for name, case in pairs({
